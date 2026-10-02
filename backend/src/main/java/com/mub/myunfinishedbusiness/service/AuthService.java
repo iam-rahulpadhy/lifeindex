@@ -1,0 +1,277 @@
+package com.mub.myunfinishedbusiness.service;
+
+import com.mub.myunfinishedbusiness.dto.AuthRequest;
+import com.mub.myunfinishedbusiness.dto.AuthResponse;
+import com.mub.myunfinishedbusiness.dto.ForgotPasswordRequest;
+import com.mub.myunfinishedbusiness.dto.ResetPasswordRequest;
+import com.mub.myunfinishedbusiness.dto.UpdateProfileRequest;
+import com.mub.myunfinishedbusiness.entity.PasswordResetToken;
+import com.mub.myunfinishedbusiness.entity.User;
+import com.mub.myunfinishedbusiness.repository.PasswordResetTokenRepository;
+import com.mub.myunfinishedbusiness.repository.UserRepository;
+import com.mub.myunfinishedbusiness.security.JwtTokenProvider;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.Base64;
+import java.util.Deque;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private static final int RESET_TOKEN_BYTES = 32;
+    private static final int MAX_RATE_LIMIT_BUCKETS = 10_000;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider tokenProvider;
+    private final AuthenticationManager authenticationManager;
+    private final PasswordResetTokenRepository tokenRepository;
+    private final EmailService emailService;
+    private final Clock clock;
+
+    @Value("${app.password-reset.token-ttl-minutes:15}")
+    private long tokenTtlMinutes = 15;
+
+    @Value("${app.password-reset.cooldown-seconds:60}")
+    private long cooldownSeconds = 60;
+
+    @Value("${app.password-reset.max-requests-per-window:5}")
+    private int maxRequestsPerWindow = 5;
+
+    @Value("${app.password-reset.rate-limit-window-minutes:15}")
+    private long rateLimitWindowMinutes = 15;
+
+    private final Map<String, Deque<Instant>> rateLimitWindows = new ConcurrentHashMap<>();
+
+    public boolean isPasswordResetEnabled() {
+        return emailService.isPasswordResetConfigured();
+    }
+
+    @Transactional
+    public AuthResponse register(AuthRequest request) {
+        String username = request.getUsername().trim();
+        if (userRepository.existsByUsername(username)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Username '" + username + "' is already taken."
+            );
+        }
+
+        if (!StringUtils.hasText(request.getEmail())) {
+            throw new IllegalArgumentException("Email is required for registration.");
+        }
+        String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "An account with that email already exists."
+            );
+        }
+
+        String displayName = StringUtils.hasText(request.getDisplayName())
+            ? request.getDisplayName().trim()
+            : username;
+
+        User user = User.builder()
+            .username(username)
+            .email(normalizedEmail)
+            .displayName(displayName)
+            .passwordHash(passwordEncoder.encode(request.getPassword()))
+            .role(User.Role.USER)
+            .initialIndex(User.DEFAULT_INITIAL_INDEX)
+            .build();
+
+        userRepository.save(user);
+
+        String token = tokenProvider.generateToken(user.getUsername());
+        return buildAuthResponse(token, user);
+    }
+
+    public AuthResponse login(AuthRequest request) {
+        String username = request.getUsername().trim();
+        Authentication auth = authenticationManager.authenticate(
+            new UsernamePasswordAuthenticationToken(username, request.getPassword())
+        );
+
+        String token = tokenProvider.generateToken(auth);
+        User user = userRepository.findByUsername(username).orElseThrow();
+        return buildAuthResponse(token, user);
+    }
+
+    @Transactional
+    public void requestPasswordReset(ForgotPasswordRequest request, String clientIp) {
+        ensurePasswordResetEnabled();
+
+        String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        String ipKey = "forgot-ip:" + (StringUtils.hasText(clientIp) ? clientIp : "unknown");
+        String emailKey = "forgot-email:" + normalizedEmail;
+
+        // Apply rate limiting before any DB lookup so email existence cannot be inferred
+        enforceRateLimit(ipKey, maxRequestsPerWindow, Duration.ofMinutes(rateLimitWindowMinutes));
+        enforceRateLimit(emailKey, maxRequestsPerWindow, Duration.ofMinutes(rateLimitWindowMinutes));
+
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+        if (user == null) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        var existing = tokenRepository.findByUser(user);
+        if (existing.isPresent()) {
+            PasswordResetToken current = existing.get();
+            if (!current.isUsed()
+                && current.getCreatedAt() != null
+                && current.getCreatedAt().plusSeconds(cooldownSeconds).isAfter(now)) {
+                // Silent skip during cooldown to avoid mail spam while keeping generic response
+                return;
+            }
+            tokenRepository.delete(current);
+            tokenRepository.flush();
+        }
+
+        String rawToken = generateSecureToken();
+        PasswordResetToken resetToken = PasswordResetToken.builder()
+            .tokenHash(sha256Hex(rawToken))
+            .user(user)
+            .createdAt(now)
+            .expiresAt(now.plusMinutes(tokenTtlMinutes))
+            .build();
+
+        tokenRepository.save(resetToken);
+        emailService.sendPasswordResetToken(user.getEmail(), rawToken);
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request, String clientIp) {
+        ensurePasswordResetEnabled();
+
+        String ipKey = "reset-ip:" + (StringUtils.hasText(clientIp) ? clientIp : "unknown");
+        enforceRateLimit(ipKey, maxRequestsPerWindow, Duration.ofMinutes(rateLimitWindowMinutes));
+
+        String tokenHash = sha256Hex(request.getToken().trim());
+        PasswordResetToken resetToken = tokenRepository.findByTokenHash(tokenHash)
+            .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset token."));
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (resetToken.isUsed() || resetToken.isExpired(now)) {
+            tokenRepository.delete(resetToken);
+            throw new IllegalArgumentException("Invalid or expired reset token.");
+        }
+
+        User user = resetToken.getUser();
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+
+        resetToken.setUsedAt(now);
+        tokenRepository.save(resetToken);
+    }
+
+    @Transactional
+    public AuthResponse updateProfile(String username, UpdateProfileRequest request) {
+        User user = userRepository.findByUsername(username)
+            .orElseThrow(() -> new IllegalArgumentException("User not found."));
+
+        if (request.getDisplayName() != null) {
+            user.setDisplayName(request.getDisplayName().trim().isEmpty() ? null : request.getDisplayName().trim());
+        }
+        if (request.getBio() != null) {
+            user.setBio(request.getBio().trim().isEmpty() ? null : request.getBio().trim());
+        }
+        if (request.getQuotation() != null) {
+            user.setQuotation(request.getQuotation().trim().isEmpty() ? null : request.getQuotation().trim());
+        }
+        if (request.getCaptureButtonName() != null) {
+            user.setCaptureButtonName(request.getCaptureButtonName().trim().isEmpty() ? null : request.getCaptureButtonName().trim());
+        }
+        if (request.getCustomDisciplines() != null) {
+            user.setCustomDisciplines(request.getCustomDisciplines().trim().isEmpty() ? null : request.getCustomDisciplines().trim());
+        }
+
+        userRepository.save(user);
+        return buildAuthResponse(tokenProvider.generateToken(user.getUsername()), user);
+    }
+
+    private void ensurePasswordResetEnabled() {
+        if (!emailService.isPasswordResetConfigured()) {
+            throw new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Password reset is disabled because email delivery is not configured."
+            );
+        }
+    }
+
+    private void enforceRateLimit(String bucketKey, int limit, Duration window) {
+        if (rateLimitWindows.size() > MAX_RATE_LIMIT_BUCKETS) {
+            rateLimitWindows.clear();
+        }
+        Instant now = clock.instant();
+        Instant cutoff = now.minus(window);
+        Deque<Instant> timestamps = rateLimitWindows.computeIfAbsent(bucketKey, k -> new ArrayDeque<>());
+        synchronized (timestamps) {
+            while (!timestamps.isEmpty() && timestamps.peekFirst().isBefore(cutoff)) {
+                timestamps.removeFirst();
+            }
+            if (timestamps.size() >= limit) {
+                throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many requests. Please wait before trying again."
+                );
+            }
+            timestamps.addLast(now);
+        }
+    }
+
+    private static String generateSecureToken() {
+        byte[] bytes = new byte[RESET_TOKEN_BYTES];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    static String sha256Hex(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
+
+    private static AuthResponse buildAuthResponse(String token, User user) {
+        return AuthResponse.builder()
+            .token(token)
+            .username(user.getUsername())
+            .displayName(user.getDisplayName())
+            .bio(user.getBio())
+            .quotation(user.getQuotation())
+            .captureButtonName(user.getCaptureButtonName())
+            .customDisciplines(user.getCustomDisciplines())
+            .role(user.getRole().name())
+            .build();
+    }
+}

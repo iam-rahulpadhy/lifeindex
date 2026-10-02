@@ -1,0 +1,28 @@
+spring:
+  config:
+    import: ""
+
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+app:
+  jwt:
+    secret: "test-only-lifeindex-signing-key-with-at-least-64-characters-123456"
+    expiration-ms: 3600000
+    require-strong-secret: true
+  cors:
+    allowed-origins: "http://localhost:5173"
+  password-reset:
+    enabled: false
+    from-email: ""

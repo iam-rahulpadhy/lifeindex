@@ -1,0 +1,25 @@
+# ── Java / Maven ─────────────────────────────
+target/
+*.class
+*.jar
+*.war
+.mvn/
+
+# ── Node / npm ────────────────────────────────
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+
+# ── IDEs ─────────────────────────────────────
+.idea/
+.vscode/
+*.iml
+
+# ── OS ───────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Docker ───────────────────────────────────
+docker-compose.override.yml
