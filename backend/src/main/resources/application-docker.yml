@@ -10,6 +10,8 @@ spring:
     show-sql: false
 
 app:
+  default-timezone: ${APP_DEFAULT_TIMEZONE:UTC}
+
   jwt:
     secret: ${JWT_SECRET:}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}

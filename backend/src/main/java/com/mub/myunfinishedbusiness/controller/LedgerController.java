@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,9 @@ import java.util.UUID;
 @RequestMapping("/api/ledger")
 @RequiredArgsConstructor
 public class LedgerController {
+
+    private static final String MANUAL_MUTATION_DISABLED =
+        "Manual price mutations and historical ledger edits are disabled in LifeIndex. Use /api/checkins instead.";
 
     private final LedgerService ledgerService;
 
@@ -33,8 +37,7 @@ public class LedgerController {
     public ResponseEntity<DailyLedgerResponse> create(
         @Valid @RequestBody DailyLedgerRequest request
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ledgerService.createEntry(request));
+        throw new ResponseStatusException(HttpStatus.GONE, MANUAL_MUTATION_DISABLED);
     }
 
     @PutMapping("/{id}")
@@ -42,12 +45,11 @@ public class LedgerController {
         @PathVariable UUID id,
         @Valid @RequestBody DailyLedgerRequest request
     ) {
-        return ResponseEntity.ok(ledgerService.updateEntry(id, request));
+        throw new ResponseStatusException(HttpStatus.GONE, MANUAL_MUTATION_DISABLED);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        ledgerService.deleteEntry(id);
-        return ResponseEntity.noContent().build();
+        throw new ResponseStatusException(HttpStatus.GONE, MANUAL_MUTATION_DISABLED);
     }
 }

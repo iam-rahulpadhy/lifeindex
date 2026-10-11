@@ -17,5 +17,6 @@ public class AuthResponse {
     private String quotation;
     private String captureButtonName;
     private String customDisciplines;
+    private String timezone;
     private String role;
 }

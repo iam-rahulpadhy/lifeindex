@@ -4,6 +4,7 @@ import com.mub.myunfinishedbusiness.dto.ForgotPasswordRequest;
 import com.mub.myunfinishedbusiness.dto.ResetPasswordRequest;
 import com.mub.myunfinishedbusiness.entity.PasswordResetToken;
 import com.mub.myunfinishedbusiness.entity.User;
+import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
 import com.mub.myunfinishedbusiness.repository.PasswordResetTokenRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
 import com.mub.myunfinishedbusiness.security.JwtTokenProvider;
@@ -81,6 +82,7 @@ class SecurityUnitTests {
     @Test
     void passwordResetUsesSecureHashedOneTimeTokensExpiryAndThrottling() {
         UserRepository userRepo = mock(UserRepository.class);
+        DailyCheckInRepository checkInRepo = mock(DailyCheckInRepository.class);
         PasswordResetTokenRepository tokenRepo = mock(PasswordResetTokenRepository.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         AuthenticationManager authManager = mock(AuthenticationManager.class);
@@ -103,6 +105,7 @@ class SecurityUnitTests {
 
         AuthService authService = new AuthService(
             userRepo,
+            checkInRepo,
             new BCryptPasswordEncoder(),
             jwtProvider,
             authManager,

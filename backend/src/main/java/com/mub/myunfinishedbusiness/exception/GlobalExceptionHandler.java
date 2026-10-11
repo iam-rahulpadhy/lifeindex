@@ -3,7 +3,10 @@ package com.mub.myunfinishedbusiness.exception;
 import jakarta.persistence.EntityNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -79,9 +82,14 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.PAYLOAD_TOO_LARGE, "Uploaded file exceeds maximum allowed size.", null);
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleConflict(DataIntegrityViolationException ex) {
-        return buildError(HttpStatus.CONFLICT, "Request conflicts with existing data.", null);
+    @ExceptionHandler({
+        DataIntegrityViolationException.class,
+        OptimisticLockingFailureException.class,
+        PessimisticLockingFailureException.class,
+        CannotAcquireLockException.class
+    })
+    public ResponseEntity<Map<String, Object>> handleConflict(Exception ex) {
+        return buildError(HttpStatus.CONFLICT, "Request conflicts with existing or concurrent state.", null);
     }
 
     @ExceptionHandler(Exception.class)

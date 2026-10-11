@@ -19,4 +19,7 @@ public class UpdateProfileRequest {
 
     @Size(max = 2000, message = "Custom disciplines cannot exceed 2000 characters")
     private String customDisciplines;
+
+    @Size(max = 64, message = "Timezone cannot exceed 64 characters")
+    private String timezone;
 }

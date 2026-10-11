@@ -243,8 +243,8 @@ export default function StockChart({ filteredEntries, range, onRangeChange }: St
         )}
 
         {!isLoading && data?.length === 0 && (
-          <div className="flex items-center justify-center h-full text-text-muted text-sm font-mono">
-            No entries yet. Add your first daily log to see the chart.
+          <div className="flex items-center justify-center h-full text-text-muted text-sm font-mono text-center px-6">
+            No finalized index movements yet. Submit daily check-ins to prepare your history.
           </div>
         )}
 

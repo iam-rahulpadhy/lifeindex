@@ -16,11 +16,15 @@ export const authApi = {
     const res = await apiClient.get<AuthFeatures>('/auth/features')
     return res.data
   },
+  getMe: async (): Promise<AuthResponse> => {
+    const res = await apiClient.get<AuthResponse>('/auth/me')
+    return res.data
+  },
   login: async (credentials: AuthRequest) => {
     const res = await apiClient.post<AuthResponse>('/auth/login', credentials)
     return res.data
   },
-  register: async (data: AuthRequest & { email: string, displayName?: string }) => {
+  register: async (data: AuthRequest & { email: string; displayName?: string; timezone?: string }) => {
     const res = await apiClient.post<AuthResponse>('/auth/register', data)
     return res.data
   },
@@ -32,7 +36,14 @@ export const authApi = {
     const res = await apiClient.post('/auth/reset-password', data)
     return res.data
   },
-  updateProfile: async (data: { displayName?: string, bio?: string, quotation?: string, captureButtonName?: string, customDisciplines?: string }): Promise<AuthResponse> => {
+  updateProfile: async (data: {
+    displayName?: string
+    bio?: string
+    quotation?: string
+    captureButtonName?: string
+    customDisciplines?: string
+    timezone?: string
+  }): Promise<AuthResponse> => {
     const res = await apiClient.put<AuthResponse>('/auth/profile', data)
     return res.data
   },

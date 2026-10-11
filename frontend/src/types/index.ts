@@ -5,6 +5,7 @@ export interface User {
   bio?: string
   captureButtonName?: string
   customDisciplines?: string
+  timezone?: string
   role: 'USER' | 'ADMIN'
   createdAt: string
 }
@@ -20,19 +21,54 @@ export interface DailyLedger {
   createdAt: string
 }
 
-export interface DailyLedgerRequest {
-  entryDate: string
-  closingPrice: number
-  percentageChange?: number   // auto-calculated if omitted
-  summaryText: string
-  completedDisciplines: string // comma-separated
-  tags?: string
+export type DailyCheckInStatus = 'PLAN_DRAFT' | 'PLAN_COMMITTED' | 'PENDING_EVALUATION'
+
+export interface DailyGoal {
+  id: string
+  position: number
+  description: string
+  completed: boolean
+}
+
+export interface DailyCheckIn {
+  id: string | null
+  localDate: string
+  timezone: string
+  status: DailyCheckInStatus
+  persisted: boolean
+  goals: DailyGoal[]
+  journalText: string
+  restOrContext: boolean
+  contextNote: string
+  tags: string
+  planCommittedAt: string | null
+  journalUpdatedAt: string | null
+  submittedAt: string | null
+  evaluationStateLabel: string
+}
+
+export interface DailyGoalDraftItem {
+  id?: string | null
+  description: string
+}
+
+export interface MorningPlanRequest {
+  goals: DailyGoalDraftItem[]
+}
+
+export interface EveningReflectionRequest {
+  completedGoalIds: string[]
+  journalText: string
+  restOrContext: boolean
+  contextNote: string
+  tags: string
 }
 
 export interface AuthRequest {
   username: string
   password: string
   displayName?: string
+  timezone?: string
 }
 
 export interface AuthResponse {
@@ -43,6 +79,7 @@ export interface AuthResponse {
   quotation?: string
   captureButtonName?: string
   customDisciplines?: string
+  timezone?: string
   role: string
 }
 

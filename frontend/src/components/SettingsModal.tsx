@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../store/authStore'
 import apiClient from '../api/apiClient'
 import { authApi } from '../api/auth'
@@ -12,10 +13,25 @@ interface SettingsModalProps {
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 const ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const COMMON_TIMEZONES = [
+  'UTC',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'Europe/London',
+  'Europe/Berlin',
+  'Asia/Dubai',
+  'Asia/Kolkata',
+  'Asia/Singapore',
+  'Asia/Tokyo',
+  'Australia/Sydney',
+]
 
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
-  const { displayName, bio, quotation, captureButtonName, customDisciplines, updateProfile } = useAuthStore()
-  
+  const queryClient = useQueryClient()
+  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, updateProfile } = useAuthStore()
+
   const [editName, setEditName] = useState(displayName || '')
   const [editBio, setEditBio] = useState(bio || '')
   const [editQuotation, setEditQuotation] = useState(quotation || '')
@@ -23,6 +39,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const [disciplines, setDisciplines] = useState(
     customDisciplines ? customDisciplines.split(',').join('\n') : ''
   )
+  const [editTimezone, setEditTimezone] = useState(timezone || 'UTC')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
@@ -36,11 +53,12 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setEditQuotation(quotation || '')
       setBtnName(captureButtonName || 'Daily Overview')
       setDisciplines(customDisciplines ? customDisciplines.split(',').join('\n') : '')
+      setEditTimezone(timezone || 'UTC')
       setAvatarFile(null)
       setAvatarPreview(null)
       setError(null)
     }
-  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines])
+  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone])
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -74,7 +92,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         bio: editBio.trim() || undefined,
         quotation: editQuotation.trim() || undefined,
         captureButtonName: btnName,
-        customDisciplines: formattedDisciplines
+        customDisciplines: formattedDisciplines,
+        timezone: editTimezone.trim() || 'UTC',
       })
 
       updateProfile({
@@ -82,13 +101,16 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         bio: res.bio || null,
         quotation: res.quotation || null,
         captureButtonName: res.captureButtonName || null,
-        customDisciplines: res.customDisciplines || null
+        customDisciplines: res.customDisciplines || null,
+        timezone: res.timezone || 'UTC',
       })
 
       if (avatarFile) {
         await authApi.updateAvatar(avatarFile)
         window.dispatchEvent(new Event('avatarUpdated'))
       }
+
+      queryClient.invalidateQueries({ queryKey: ['checkins'] })
       onClose()
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })
@@ -128,16 +150,16 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             </div>
 
             <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto custom-scrollbar">
-              
+
               {/* Profile Picture Section */}
               <div className="flex flex-col items-center gap-4 border-b border-bg-border pb-6">
                 <div className="relative w-24 h-24 rounded-full overflow-hidden border-2 border-bg-border bg-bg-base flex items-center justify-center">
                   {avatarPreview ? (
                     <img src={avatarPreview} alt="Avatar Preview" className="w-full h-full object-cover" />
                   ) : username ? (
-                    <img 
-                      src={`${apiClient.defaults.baseURL}/users/${username}/avatar?t=${Date.now()}`} 
-                      alt="Current Avatar" 
+                    <img
+                      src={`${apiClient.defaults.baseURL}/users/${username}/avatar?t=${Date.now()}`}
+                      alt="Current Avatar"
                       className="w-full h-full object-cover"
                       onError={(e) => { e.currentTarget.style.display = 'none' }}
                     />
@@ -150,11 +172,11 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 </div>
                 <label className="cursor-pointer bg-bg-surface hover:bg-bg-hover border border-bg-border text-text-primary px-4 py-2 rounded-lg text-sm font-semibold transition-colors">
                   Upload Picture
-                  <input 
-                    type="file" 
-                    accept="image/png, image/jpeg, image/webp" 
-                    className="hidden" 
-                    onChange={handleAvatarChange} 
+                  <input
+                    type="file"
+                    accept="image/png, image/jpeg, image/webp"
+                    className="hidden"
+                    onChange={handleAvatarChange}
                   />
                 </label>
               </div>
@@ -169,7 +191,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   onChange={(e) => setEditName(e.target.value)}
                   maxLength={50}
                   className="w-full bg-bg-base border border-bg-border rounded-lg px-4 py-2 text-text-primary focus:outline-none focus:border-accent-bull transition-colors"
-                  placeholder="e.g., John Doe"
+                  placeholder="e.g., Jordan Lee"
                 />
               </div>
 
@@ -183,7 +205,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   onChange={(e) => setEditBio(e.target.value)}
                   maxLength={50}
                   className="w-full bg-bg-base border border-bg-border rounded-lg px-4 py-2 text-text-primary focus:outline-none focus:border-accent-bull transition-colors"
-                  placeholder="e.g., Competitive Programmer"
+                  placeholder="e.g., Systems Engineer"
                 />
               </div>
 
@@ -197,10 +219,45 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   onChange={(e) => setEditQuotation(e.target.value)}
                   maxLength={100}
                   className="w-full bg-bg-base border border-bg-border rounded-lg px-4 py-2 text-text-primary focus:outline-none focus:border-accent-bull transition-colors italic"
-                  placeholder="e.g., Stay hungry, stay foolish."
+                  placeholder="e.g., Steady progress compounds."
                 />
                 <p className="text-xs text-text-muted mt-2">
                   A short optional quote to display under your tagline.
+                </p>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-sm font-semibold text-text-secondary">
+                    Timezone (IANA)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+                      if (browserTz) setEditTimezone(browserTz)
+                    }}
+                    className="text-[11px] font-mono text-text-muted hover:text-text-primary underline underline-offset-2"
+                  >
+                    Use browser timezone
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  list="iana-timezone-options"
+                  value={editTimezone}
+                  onChange={(e) => setEditTimezone(e.target.value)}
+                  maxLength={64}
+                  className="w-full bg-bg-base border border-bg-border rounded-lg px-4 py-2 text-text-primary font-mono text-sm focus:outline-none focus:border-accent-bull transition-colors"
+                  placeholder="UTC or America/New_York"
+                />
+                <datalist id="iana-timezone-options">
+                  {COMMON_TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz} />
+                  ))}
+                </datalist>
+                <p className="text-xs text-text-muted mt-2">
+                  Determines your server-derived local date for daily check-ins.
                 </p>
               </div>
 
@@ -214,11 +271,11 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   onChange={(e) => setBtnName(e.target.value)}
                   maxLength={30}
                   className="w-full bg-bg-base border border-bg-border rounded-lg px-4 py-2 text-text-primary focus:outline-none focus:border-accent-bull transition-colors"
-                  placeholder="e.g., Log Pos/Neg"
+                  placeholder="e.g., Daily Check-In"
                 />
                 <div className="flex justify-between items-center mt-2">
                   <p className="text-xs text-text-muted">
-                    Customize the text of the main capture button on your dashboard.
+                    Customize the main action button on your dashboard.
                   </p>
                   <span className={`text-xs font-mono ${btnName.length >= 28 ? 'text-accent-bear' : 'text-text-muted'}`}>
                     {btnName.length}/30
@@ -228,7 +285,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
               <div>
                 <label className="block text-sm font-semibold text-text-secondary mb-2">
-                  Custom Disciplines
+                  Goal Templates (Disciplines)
                 </label>
                 <textarea
                   value={disciplines}
@@ -237,7 +294,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   placeholder="Meditation\nWorkout\nReading"
                 />
                 <p className="text-xs text-text-muted mt-2">
-                  Enter your daily habits. Put each discipline on a new line.
+                  Optional quick-add templates for your morning goal plan (one per line).
                 </p>
               </div>
 

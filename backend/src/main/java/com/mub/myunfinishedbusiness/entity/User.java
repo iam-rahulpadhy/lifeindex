@@ -18,6 +18,7 @@ import java.util.UUID;
 public class User {
 
     public static final BigDecimal DEFAULT_INITIAL_INDEX = new BigDecimal("100.00");
+    public static final String DEFAULT_TIMEZONE = "UTC";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -61,6 +62,10 @@ public class User {
     @Column(name = "initial_index", nullable = false, precision = 10, scale = 2)
     @Builder.Default
     private BigDecimal initialIndex = DEFAULT_INITIAL_INDEX;
+
+    @Column(name = "timezone", nullable = false, length = 64)
+    @Builder.Default
+    private String timezone = DEFAULT_TIMEZONE;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

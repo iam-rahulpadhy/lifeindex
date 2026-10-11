@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { stockApi } from '../api/stock'
 import { ledgerApi } from '../api/ledger'
 import { getMilestones } from '../api/milestones'
+import { checkInsApi } from '../api/checkins'
 
 export function useStockSummary() {
   return useQuery({
     queryKey: ['stock', 'summary'],
     queryFn: stockApi.getSummary,
-    refetchInterval: 60_000, // refresh every minute
-    staleTime: 5 * 60 * 1000, // cache for 5 minutes
+    refetchInterval: 60_000,
+    staleTime: 5 * 60 * 1000,
   })
 }
 
@@ -25,6 +26,22 @@ export function useLedger() {
     queryKey: ['ledger'],
     queryFn: ledgerApi.getAll,
     staleTime: 5 * 60 * 1000,
+  })
+}
+
+export function useTodayCheckIn() {
+  return useQuery({
+    queryKey: ['checkins', 'today'],
+    queryFn: checkInsApi.getToday,
+    staleTime: 30_000,
+  })
+}
+
+export function useCheckIns() {
+  return useQuery({
+    queryKey: ['checkins', 'history'],
+    queryFn: checkInsApi.getAll,
+    staleTime: 30_000,
   })
 }
 

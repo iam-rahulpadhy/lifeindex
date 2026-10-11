@@ -2,7 +2,9 @@ package com.mub.myunfinishedbusiness;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mub.myunfinishedbusiness.entity.DailyLedger;
 import com.mub.myunfinishedbusiness.entity.User;
+import com.mub.myunfinishedbusiness.repository.DailyLedgerRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,11 +18,12 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -37,6 +40,9 @@ class Phase1SecurityAndFoundationTests {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private DailyLedgerRepository dailyLedgerRepository;
 
     private String registerAndGetToken(String username, String email) throws Exception {
         String payload = """
@@ -68,6 +74,7 @@ class Phase1SecurityAndFoundationTests {
 
         User savedUser = userRepository.findByUsername(username).orElseThrow();
         assertThat(savedUser.getInitialIndex()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(savedUser.getTimezone()).isEqualTo("UTC");
 
         mockMvc.perform(get("/api/stock/summary")
                 .header("Authorization", "Bearer " + token))
@@ -114,27 +121,56 @@ class Phase1SecurityAndFoundationTests {
     }
 
     @Test
-    void crossUserLedgerAndMilestoneAccessIsDenied() throws Exception {
+    void manualLedgerMutationsAreDisabledAndReadOnlyHistoryIsUserScoped() throws Exception {
         String s1 = UUID.randomUUID().toString().substring(0, 8);
         String s2 = UUID.randomUUID().toString().substring(0, 8);
-        String tokenA = registerAndGetToken("alice_" + s1, "alice_" + s1 + "@example.com");
+        String aliceUsername = "alice_" + s1;
+        String tokenA = registerAndGetToken(aliceUsername, aliceUsername + "@example.com");
         String tokenB = registerAndGetToken("bob_" + s2, "bob_" + s2 + "@example.com");
 
-        MvcResult ledgerResult = mockMvc.perform(post("/api/ledger")
+        // Manual price entry endpoints are disabled (410 Gone)
+        mockMvc.perform(post("/api/ledger")
                 .header("Authorization", "Bearer " + tokenA)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
                       "entryDate": "2026-12-10",
                       "closingPrice": 102.50,
-                      "summaryText": "Completed focused study session."
+                      "summaryText": "Manual attempt."
                     }
                     """))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.percentageChange").value(2.5))
-            .andReturn();
+            .andExpect(status().isGone());
 
-        String ledgerId = objectMapper.readTree(ledgerResult.getResponse().getContentAsString()).get("id").asText();
+        // Seeded legacy/finalized ledger entry is readable only by its owner
+        User alice = userRepository.findByUsername(aliceUsername).orElseThrow();
+        DailyLedger seeded = dailyLedgerRepository.save(DailyLedger.builder()
+            .user(alice)
+            .entryDate(LocalDate.of(2026, 12, 10))
+            .closingPrice(new BigDecimal("102.50"))
+            .percentageChange(new BigDecimal("2.5000"))
+            .summaryText("Seeded historical entry")
+            .build());
+
+        mockMvc.perform(get("/api/ledger/" + seeded.getId())
+                .header("Authorization", "Bearer " + tokenA))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.closingPrice").value(102.50));
+
+        mockMvc.perform(put("/api/ledger/" + seeded.getId())
+                .header("Authorization", "Bearer " + tokenA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "entryDate": "2026-12-10",
+                      "closingPrice": 199.00,
+                      "summaryText": "Tampered"
+                    }
+                    """))
+            .andExpect(status().isGone());
+
+        mockMvc.perform(delete("/api/ledger/" + seeded.getId())
+                .header("Authorization", "Bearer " + tokenA))
+            .andExpect(status().isGone());
 
         MvcResult milestoneResult = mockMvc.perform(post("/api/milestones")
                 .header("Authorization", "Bearer " + tokenA)
@@ -151,12 +187,8 @@ class Phase1SecurityAndFoundationTests {
 
         String milestoneId = objectMapper.readTree(milestoneResult.getResponse().getContentAsString()).get("id").asText();
 
-        // Bob cannot access Alice's ledger or milestone
-        mockMvc.perform(get("/api/ledger/" + ledgerId)
-                .header("Authorization", "Bearer " + tokenB))
-            .andExpect(status().isNotFound());
-
-        mockMvc.perform(delete("/api/ledger/" + ledgerId)
+        // Bob cannot read Alice's ledger or delete Alice's milestone
+        mockMvc.perform(get("/api/ledger/" + seeded.getId())
                 .header("Authorization", "Bearer " + tokenB))
             .andExpect(status().isNotFound());
 
@@ -177,7 +209,6 @@ class Phase1SecurityAndFoundationTests {
         String username = "avatar_" + suffix;
         String token = registerAndGetToken(username, username + "@example.com");
 
-        // Reject SVG upload
         MockMultipartFile svgFile = new MockMultipartFile(
             "file", "avatar.svg", "image/svg+xml",
             "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(StandardCharsets.UTF_8)
@@ -187,7 +218,6 @@ class Phase1SecurityAndFoundationTests {
                 .header("Authorization", "Bearer " + token))
             .andExpect(status().isBadRequest());
 
-        // Reject HTML disguised as image/png
         MockMultipartFile disguisedHtml = new MockMultipartFile(
             "file", "fake.png", "image/png",
             "<html><body>xss</body></html>".getBytes(StandardCharsets.UTF_8)
@@ -197,7 +227,6 @@ class Phase1SecurityAndFoundationTests {
                 .header("Authorization", "Bearer " + token))
             .andExpect(status().isBadRequest());
 
-        // Accept real PNG header bytes
         byte[] validPng = new byte[] {
             (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
             0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52
@@ -235,14 +264,12 @@ class Phase1SecurityAndFoundationTests {
                 .content("{\"token\":\"abc\",\"newPassword\":\"NewPassword123\"}"))
             .andExpect(status().isServiceUnavailable());
 
-        // Allowed origin succeeds
         mockMvc.perform(options("/api/auth/login")
                 .header("Origin", "http://localhost:5173")
                 .header("Access-Control-Request-Method", "POST"))
             .andExpect(status().isOk())
             .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
 
-        // Disallowed origin is rejected
         mockMvc.perform(options("/api/auth/login")
                 .header("Origin", "https://evil.example")
                 .header("Access-Control-Request-Method", "POST"))

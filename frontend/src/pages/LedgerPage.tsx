@@ -3,9 +3,10 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Search, SortDesc } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import LedgerCard from '../components/LedgerCard'
+import CheckInCard from '../components/CheckInCard'
 import LogEntryPanel from '../components/LogEntryPanel'
-import { useLedger } from '../hooks/useData'
-import type { DailyLedger, DailyLedgerRequest } from '../types'
+import { useCheckIns, useLedger } from '../hooks/useData'
+import type { DailyCheckIn } from '../types'
 
 const pageVariants = {
   initial: { opacity: 0, y: 8 },
@@ -15,51 +16,79 @@ const pageVariants = {
 
 export default function LedgerPage() {
   const [panelOpen, setPanelOpen] = useState(false)
-  const [editEntry, setEditEntry] = useState<{ id: string; data: DailyLedgerRequest } | null>(null)
+  const [selectedCheckIn, setSelectedCheckIn] = useState<DailyCheckIn | null>(null)
   const [search, setSearch] = useState('')
   const [sortDesc, setSortDesc] = useState(true)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
 
-  const { data: entries, isLoading } = useLedger()
+  const { data: entries, isLoading: ledgerLoading } = useLedger()
+  const { data: checkIns, isLoading: checkInsLoading } = useCheckIns()
 
-  const handleEdit = (entry: DailyLedger) => {
-    setEditEntry({
-      id: entry.id,
-      data: {
-        entryDate: entry.entryDate,
-        closingPrice: Number(entry.closingPrice),
-        summaryText: entry.summaryText,
-        completedDisciplines: entry.completedDisciplines,
-        tags: entry.tags ?? '',
-      },
-    })
+  const openTodayPanel = () => {
+    setSelectedCheckIn(null)
+    setPanelOpen(true)
+  }
+
+  const openCheckIn = (checkIn: DailyCheckIn) => {
+    setSelectedCheckIn(checkIn)
     setPanelOpen(true)
   }
 
   const handleClosePanel = () => {
     setPanelOpen(false)
-    setEditEntry(null)
+    setSelectedCheckIn(null)
   }
 
   const availableTags = useMemo(() => {
     const allTags = new Set<string>()
-    entries?.forEach(e => {
-      if (e.tags) e.tags.split(',').map(t => t.trim()).forEach(t => { if (t) allTags.add(t) })
+    entries?.forEach((e) => {
+      if (e.tags) e.tags.split(',').map((t) => t.trim()).forEach((t) => { if (t) allTags.add(t) })
+    })
+    checkIns?.forEach((c) => {
+      if (c.tags) c.tags.split(',').map((t) => t.trim()).forEach((t) => { if (t) allTags.add(t) })
     })
     return Array.from(allTags)
-  }, [entries])
+  }, [entries, checkIns])
 
-  const filtered = useMemo(() => (entries ?? [])
-    .filter((e) =>
-      (search === '' ||
-      e.entryDate.includes(search) ||
-      e.summaryText?.toLowerCase().includes(search.toLowerCase())) &&
-      (!selectedTag || (e.tags && e.tags.split(',').map(t => t.trim()).includes(selectedTag)))
-    )
-    .sort((a, b) => {
-      const cmp = a.entryDate.localeCompare(b.entryDate)
-      return sortDesc ? -cmp : cmp
-    }), [entries, search, sortDesc, selectedTag])
+  const filteredCheckIns = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (checkIns ?? [])
+      .filter((c) => {
+        const goalText = c.goals.map((g) => g.description.toLowerCase()).join(' ')
+        const matchesSearch =
+          q === '' ||
+          c.localDate.includes(q) ||
+          c.journalText?.toLowerCase().includes(q) ||
+          goalText.includes(q)
+        const matchesTag =
+          !selectedTag ||
+          (c.tags && c.tags.split(',').map((t) => t.trim()).includes(selectedTag))
+        return matchesSearch && matchesTag
+      })
+      .sort((a, b) => {
+        const cmp = a.localDate.localeCompare(b.localDate)
+        return sortDesc ? -cmp : cmp
+      })
+  }, [checkIns, search, sortDesc, selectedTag])
+
+  const filteredLedger = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (entries ?? [])
+      .filter((e) =>
+        (q === '' ||
+          e.entryDate.includes(q) ||
+          e.summaryText?.toLowerCase().includes(q)) &&
+        (!selectedTag || (e.tags && e.tags.split(',').map((t) => t.trim()).includes(selectedTag)))
+      )
+      .sort((a, b) => {
+        const cmp = a.entryDate.localeCompare(b.entryDate)
+        return sortDesc ? -cmp : cmp
+      })
+  }, [entries, search, sortDesc, selectedTag])
+
+  const isLoading = ledgerLoading || checkInsLoading
+  const totalCount = (checkIns?.length ?? 0) + (entries?.length ?? 0)
+  const filteredEmpty = filteredCheckIns.length === 0 && filteredLedger.length === 0
 
   return (
     <motion.div
@@ -89,20 +118,20 @@ export default function LedgerPage() {
                 The Ledger
               </h1>
               <p className="text-text-muted text-sm mt-1">
-                {entries ? `${entries.length} day${entries.length !== 1 ? 's' : ''} recorded` : 'Loading...'}
+                {!isLoading ? `${totalCount} record${totalCount !== 1 ? 's' : ''} saved` : 'Loading...'}
               </p>
             </div>
 
             <motion.button
               id="ledger-new-entry-btn"
-              onClick={() => { setEditEntry(null); setPanelOpen(true) }}
+              onClick={openTodayPanel}
               className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-accent-bull text-bg-base font-bold text-sm shrink-0"
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               transition={{ type: 'spring', stiffness: 400, damping: 25 }}
             >
               <Plus size={16} />
-              New Entry
+              Today&apos;s Check-In
             </motion.button>
           </motion.div>
 
@@ -117,7 +146,7 @@ export default function LedgerPage() {
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
               <input
                 type="text"
-                placeholder="Search by date or summary..."
+                placeholder="Search by date, goals, or journal..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full bg-bg-surface border border-bg-border rounded-lg pl-9 pr-4 py-2.5 text-text-primary text-sm focus:outline-none focus:border-accent-bull/50 transition-colors"
@@ -126,11 +155,11 @@ export default function LedgerPage() {
             {availableTags.length > 0 && (
               <select
                 value={selectedTag || ''}
-                onChange={e => setSelectedTag(e.target.value || null)}
+                onChange={(e) => setSelectedTag(e.target.value || null)}
                 className="bg-bg-surface border border-bg-border rounded-lg px-3 py-2.5 text-xs font-mono text-text-primary focus:outline-none focus:border-text-muted transition-colors appearance-none cursor-pointer"
               >
                 <option value="">All Tags</option>
-                {availableTags.map(t => (
+                {availableTags.map((t) => (
                   <option key={t} value={t}>#{t}</option>
                 ))}
               </select>
@@ -156,31 +185,38 @@ export default function LedgerPage() {
                 <div key={i} className="glass-card h-16 animate-pulse" />
               ))}
             </div>
-          ) : filtered.length === 0 ? (
+          ) : filteredEmpty ? (
             <motion.div
               className="glass-card flex flex-col items-center justify-center py-20 text-center"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
             >
               <p className="text-text-muted text-sm">
-                {search ? 'No entries match your search.' : 'No entries recorded yet.'}
+                {search || selectedTag ? 'No records match your filters.' : 'No check-ins or ledger records yet.'}
               </p>
-              {!search && (
+              {!search && !selectedTag && (
                 <motion.button
-                  onClick={() => setPanelOpen(true)}
+                  onClick={openTodayPanel}
                   className="mt-4 px-5 py-2.5 rounded-lg bg-accent-bull text-bg-base font-bold text-sm"
                   whileHover={{ scale: 1.03 }}
                   whileTap={{ scale: 0.97 }}
                 >
-                  Log First Entry
+                  Start Morning Plan
                 </motion.button>
               )}
             </motion.div>
           ) : (
             <AnimatePresence mode="popLayout">
               <div className="space-y-3">
-                {filtered.map((entry) => (
-                  <LedgerCard key={entry.id} entry={entry} onEdit={handleEdit} />
+                {filteredCheckIns.map((checkIn) => (
+                  <CheckInCard
+                    key={checkIn.id ?? checkIn.localDate}
+                    checkIn={checkIn}
+                    onOpen={openCheckIn}
+                  />
+                ))}
+                {filteredLedger.map((entry) => (
+                  <LedgerCard key={entry.id} entry={entry} />
                 ))}
               </div>
             </AnimatePresence>
@@ -192,7 +228,7 @@ export default function LedgerPage() {
       <LogEntryPanel
         isOpen={panelOpen}
         onClose={handleClosePanel}
-        editEntry={editEntry}
+        selectedCheckIn={selectedCheckIn}
       />
     </motion.div>
   )

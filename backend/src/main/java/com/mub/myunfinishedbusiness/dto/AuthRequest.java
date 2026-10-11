@@ -19,6 +19,9 @@ public class AuthRequest {
     @Size(max = 100, message = "Display name cannot exceed 100 characters")
     private String displayName;
 
+    @Size(max = 64, message = "Timezone cannot exceed 64 characters")
+    private String timezone;
+
     @NotBlank(message = "Password is required")
     @Size(min = 6, max = 128, message = "Password must be between 6 and 128 characters")
     private String password;

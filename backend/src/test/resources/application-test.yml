@@ -17,6 +17,7 @@ spring:
     locations: classpath:db/migration
 
 app:
+  default-timezone: UTC
   jwt:
     secret: "test-only-lifeindex-signing-key-with-at-least-64-characters-123456"
     expiration-ms: 3600000

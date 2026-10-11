@@ -5,8 +5,10 @@ import com.mub.myunfinishedbusiness.dto.AuthResponse;
 import com.mub.myunfinishedbusiness.dto.ForgotPasswordRequest;
 import com.mub.myunfinishedbusiness.dto.ResetPasswordRequest;
 import com.mub.myunfinishedbusiness.dto.UpdateProfileRequest;
+import com.mub.myunfinishedbusiness.entity.DailyCheckInStatus;
 import com.mub.myunfinishedbusiness.entity.PasswordResetToken;
 import com.mub.myunfinishedbusiness.entity.User;
+import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
 import com.mub.myunfinishedbusiness.repository.PasswordResetTokenRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
 import com.mub.myunfinishedbusiness.security.JwtTokenProvider;
@@ -29,7 +31,10 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.zone.ZoneRulesException;
 import java.util.ArrayDeque;
 import java.util.Base64;
 import java.util.Deque;
@@ -47,12 +52,16 @@ public class AuthService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
+    private final DailyCheckInRepository dailyCheckInRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final AuthenticationManager authenticationManager;
     private final PasswordResetTokenRepository tokenRepository;
     private final EmailService emailService;
     private final Clock clock;
+
+    @Value("${app.default-timezone:UTC}")
+    private String defaultTimezone = "UTC";
 
     @Value("${app.password-reset.token-ttl-minutes:15}")
     private long tokenTtlMinutes = 15;
@@ -97,6 +106,10 @@ public class AuthService {
             ? request.getDisplayName().trim()
             : username;
 
+        String validatedTimezone = validateAndNormalizeTimezone(
+            StringUtils.hasText(request.getTimezone()) ? request.getTimezone() : defaultTimezone
+        );
+
         User user = User.builder()
             .username(username)
             .email(normalizedEmail)
@@ -104,6 +117,7 @@ public class AuthService {
             .passwordHash(passwordEncoder.encode(request.getPassword()))
             .role(User.Role.USER)
             .initialIndex(User.DEFAULT_INITIAL_INDEX)
+            .timezone(validatedTimezone)
             .build();
 
         userRepository.save(user);
@@ -123,6 +137,13 @@ public class AuthService {
         return buildAuthResponse(token, user);
     }
 
+    @Transactional(readOnly = true)
+    public AuthResponse getCurrentProfile(String username) {
+        User user = userRepository.findByUsername(username)
+            .orElseThrow(() -> new IllegalArgumentException("User not found."));
+        return buildAuthResponse(null, user);
+    }
+
     @Transactional
     public void requestPasswordReset(ForgotPasswordRequest request, String clientIp) {
         ensurePasswordResetEnabled();
@@ -131,7 +152,6 @@ public class AuthService {
         String ipKey = "forgot-ip:" + (StringUtils.hasText(clientIp) ? clientIp : "unknown");
         String emailKey = "forgot-email:" + normalizedEmail;
 
-        // Apply rate limiting before any DB lookup so email existence cannot be inferred
         enforceRateLimit(ipKey, maxRequestsPerWindow, Duration.ofMinutes(rateLimitWindowMinutes));
         enforceRateLimit(emailKey, maxRequestsPerWindow, Duration.ofMinutes(rateLimitWindowMinutes));
 
@@ -147,7 +167,6 @@ public class AuthService {
             if (!current.isUsed()
                 && current.getCreatedAt() != null
                 && current.getCreatedAt().plusSeconds(cooldownSeconds).isAfter(now)) {
-                // Silent skip during cooldown to avoid mail spam while keeping generic response
                 return;
             }
             tokenRepository.delete(current);
@@ -211,9 +230,35 @@ public class AuthService {
         if (request.getCustomDisciplines() != null) {
             user.setCustomDisciplines(request.getCustomDisciplines().trim().isEmpty() ? null : request.getCustomDisciplines().trim());
         }
+        if (request.getTimezone() != null) {
+            String validatedTz = validateAndNormalizeTimezone(request.getTimezone());
+            if (!validatedTz.equals(user.getTimezone())) {
+                LocalDate newLocalDate = clock.instant().atZone(ZoneId.of(validatedTz)).toLocalDate();
+                if (dailyCheckInRepository.existsByUserAndStatusNotAndLocalDateAfter(
+                        user, DailyCheckInStatus.PLAN_DRAFT, newLocalDate)) {
+                    throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Cannot change to a timezone whose local date precedes an already committed check-in."
+                    );
+                }
+                user.setTimezone(validatedTz);
+            }
+        }
 
         userRepository.save(user);
         return buildAuthResponse(tokenProvider.generateToken(user.getUsername()), user);
+    }
+
+    static String validateAndNormalizeTimezone(String rawTimezone) {
+        if (!StringUtils.hasText(rawTimezone)) {
+            throw new IllegalArgumentException("Timezone is required.");
+        }
+        String trimmed = rawTimezone.trim();
+        try {
+            return ZoneId.of(trimmed).getId();
+        } catch (ZoneRulesException ex) {
+            throw new IllegalArgumentException("Invalid IANA timezone identifier: " + trimmed);
+        }
     }
 
     private void ensurePasswordResetEnabled() {
@@ -271,6 +316,7 @@ public class AuthService {
             .quotation(user.getQuotation())
             .captureButtonName(user.getCaptureButtonName())
             .customDisciplines(user.getCustomDisciplines())
+            .timezone(user.getTimezone())
             .role(user.getRole().name())
             .build();
     }
