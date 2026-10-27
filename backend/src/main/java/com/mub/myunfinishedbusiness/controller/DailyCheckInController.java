@@ -17,48 +17,49 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DailyCheckInController {
 
-    private final DailyCheckInService checkInService;
+  private final DailyCheckInService checkInService;
 
-    @GetMapping("/today")
-    public ResponseEntity<DailyCheckInResponse> getToday() {
-        return ResponseEntity.ok(checkInService.getTodayCheckIn());
-    }
+  @GetMapping("/today")
+  public ResponseEntity<DailyCheckInResponse> getToday() {
+    return ResponseEntity.ok(checkInService.getTodayCheckIn());
+  }
 
-    @GetMapping
-    public ResponseEntity<List<DailyCheckInResponse>> getHistory() {
-        return ResponseEntity.ok(checkInService.getHistory());
-    }
+  @GetMapping
+  public ResponseEntity<List<DailyCheckInResponse>> getHistory() {
+    return ResponseEntity.ok(checkInService.getHistory());
+  }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<DailyCheckInResponse> getOne(@PathVariable UUID id) {
-        return ResponseEntity.ok(checkInService.getCheckIn(id));
-    }
+  @GetMapping("/{id}")
+  public ResponseEntity<DailyCheckInResponse> getOne(@PathVariable UUID id) {
+    return ResponseEntity.ok(checkInService.getCheckIn(id));
+  }
 
-    @PutMapping("/today/plan")
-    public ResponseEntity<DailyCheckInResponse> savePlanDraft(
-        @Valid @RequestBody MorningPlanRequest request
-    ) {
-        return ResponseEntity.ok(checkInService.saveMorningPlanDraft(request));
-    }
+  @PutMapping("/today/plan")
+  public ResponseEntity<DailyCheckInResponse> savePlanDraft(
+      @Valid @RequestBody MorningPlanRequest request) {
+    return ResponseEntity.ok(checkInService.saveMorningPlanDraft(request));
+  }
 
-    @PostMapping("/today/plan/commit")
-    public ResponseEntity<DailyCheckInResponse> commitPlan(
-        @Valid @RequestBody(required = false) MorningPlanRequest request
-    ) {
-        return ResponseEntity.ok(checkInService.commitMorningPlan(request));
-    }
+  @PostMapping("/today/plan/commit")
+  public ResponseEntity<DailyCheckInResponse> commitPlan(
+      @Valid @RequestBody(required = false) MorningPlanRequest request) {
+    return ResponseEntity.ok(checkInService.commitMorningPlan(request));
+  }
 
-    @PutMapping("/today/evening")
-    public ResponseEntity<DailyCheckInResponse> saveEveningDraft(
-        @Valid @RequestBody EveningReflectionRequest request
-    ) {
-        return ResponseEntity.ok(checkInService.saveEveningDraft(request));
-    }
+  @PutMapping("/today/evening")
+  public ResponseEntity<DailyCheckInResponse> saveEveningDraft(
+      @Valid @RequestBody EveningReflectionRequest request) {
+    return ResponseEntity.ok(checkInService.saveEveningDraft(request));
+  }
 
-    @PostMapping("/today/submit")
-    public ResponseEntity<DailyCheckInResponse> submitReflection(
-        @Valid @RequestBody(required = false) EveningReflectionRequest request
-    ) {
-        return ResponseEntity.ok(checkInService.submitEveningReflection(request));
+  @PostMapping("/today/submit")
+  public ResponseEntity<DailyCheckInResponse> submitReflection(
+      @Valid @RequestBody(required = false) EveningReflectionRequest request) {
+    return ResponseEntity.ok(checkInService.submitEveningReflection(request));
+  }
+
+    @PostMapping("/{id}/abandon")
+    public ResponseEntity<DailyCheckInResponse> abandonPending(@PathVariable UUID id) {
+        return ResponseEntity.ok(checkInService.abandonPendingCheckIn(id));
     }
 }

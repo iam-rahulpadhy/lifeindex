@@ -154,10 +154,10 @@ public class DailyCheckInService {
                 "Commit your morning plan before saving an evening reflection."
             );
         }
-        if (checkIn.getStatus() == DailyCheckInStatus.PENDING_EVALUATION) {
+        if (checkIn.getStatus() != DailyCheckInStatus.PLAN_COMMITTED) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "Today's check-in has already been submitted and locked."
+                "Today's check-in is locked (" + checkIn.getStatus() + ") and cannot be edited."
             );
         }
 
@@ -185,10 +185,21 @@ public class DailyCheckInService {
                 "Commit your morning plan before submitting today's reflection."
             );
         }
-        if (checkIn.getStatus() == DailyCheckInStatus.PENDING_EVALUATION) {
+        if (checkIn.getStatus() != DailyCheckInStatus.PLAN_COMMITTED) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "Today's check-in has already been submitted."
+                "Today's check-in has already been submitted or finalized (" + checkIn.getStatus() + ")."
+            );
+        }
+
+        if (checkInRepository.existsByUserAndStatusAndIdNot(user, DailyCheckInStatus.PENDING_EVALUATION, checkIn.getId())) {
+            String blockingDate = checkInRepository
+                .findFirstByUserAndStatusOrderByLocalDateAsc(user, DailyCheckInStatus.PENDING_EVALUATION)
+                .map(dc -> dc.getLocalDate().toString())
+                .orElse("previous day");
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "An earlier check-in (" + blockingDate + ") is still pending evaluation. Finalize or abandon it before submitting a newer day."
             );
         }
 
@@ -206,6 +217,28 @@ public class DailyCheckInService {
         checkIn.setSubmittedAt(now);
         checkIn.setUpdatedAt(now);
 
+        DailyCheckIn saved = checkInRepository.saveAndFlush(checkIn);
+        return DailyCheckInResponse.from(saved, zoneId);
+    }
+
+    @Transactional
+    public DailyCheckInResponse abandonPendingCheckIn(UUID checkInId) {
+        User user = currentUserForUpdate();
+        String zoneId = resolveZoneId(user);
+        LocalDateTime now = utcNow();
+
+        DailyCheckIn checkIn = checkInRepository.findByIdAndUserForUpdate(checkInId, user)
+            .orElseThrow(() -> new EntityNotFoundException("Check-in not found: " + checkInId));
+
+        if (checkIn.getStatus() != DailyCheckInStatus.PENDING_EVALUATION) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Only a pending evaluation check-in can be abandoned."
+            );
+        }
+
+        checkIn.setStatus(DailyCheckInStatus.ABANDONED);
+        checkIn.setUpdatedAt(now);
         DailyCheckIn saved = checkInRepository.saveAndFlush(checkIn);
         return DailyCheckInResponse.from(saved, zoneId);
     }

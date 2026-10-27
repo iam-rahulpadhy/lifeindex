@@ -42,6 +42,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
   const [contextNote, setContextNote] = useState('')
   const [tags, setTags] = useState('')
   const [newTag, setNewTag] = useState('')
+  const [confirmAbandon, setConfirmAbandon] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -59,6 +60,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     setTags(activeCheckIn.tags || '')
     setNewGoalText('')
     setNewTag('')
+    setConfirmAbandon(false)
     setError(null)
     setNotice(null)
   }, [isOpen, activeCheckIn])
@@ -129,14 +131,30 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     onError: (err) => setError(extractErr(err, 'Failed to submit evening reflection.')),
   })
 
+  const abandonMutation = useMutation({
+    mutationFn: checkInsApi.abandon,
+    onSuccess: () => {
+      invalidateCheckIns()
+      setConfirmAbandon(false)
+      setNotice('Pending check-in abandoned without altering your index.')
+      setError(null)
+    },
+    onError: (err) => setError(extractErr(err, 'Failed to abandon pending check-in.')),
+  })
+
   const isPending =
     saveDraftPlanMutation.isPending ||
     commitPlanMutation.isPending ||
     saveEveningDraftMutation.isPending ||
-    submitReflectionMutation.isPending
+    submitReflectionMutation.isPending ||
+    abandonMutation.isPending
 
   const status = activeCheckIn?.status ?? 'PLAN_DRAFT'
-  const isLocked = isHistoricalReadOnly || status === 'PENDING_EVALUATION'
+  const isLocked =
+    isHistoricalReadOnly ||
+    status === 'PENDING_EVALUATION' ||
+    status === 'EVALUATED' ||
+    status === 'ABANDONED'
 
   const addDraftGoal = (descriptionRaw: string) => {
     const desc = descriptionRaw.trim()
@@ -328,7 +346,11 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                       <span>{activeCheckIn.localDate}</span>
                     </div>
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-mono font-semibold uppercase tracking-wider bg-bg-surface border border-bg-border text-text-primary">
-                      {status === 'PENDING_EVALUATION' ? (
+                      {status === 'EVALUATED' ? (
+                        <><CheckCircle2 size={11} /> Evaluated</>
+                      ) : status === 'ABANDONED' ? (
+                        <>Abandoned</>
+                      ) : status === 'PENDING_EVALUATION' ? (
                         <><Clock size={11} /> Pending Evaluation</>
                       ) : status === 'PLAN_COMMITTED' ? (
                         <><Lock size={11} /> Plan Frozen</>
@@ -578,7 +600,11 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                         </div>
                         <p className="text-xs text-text-muted leading-relaxed">
                           {status === 'PENDING_EVALUATION'
-                            ? 'Input snapshot is locked. No manual or fabricated price movement is applied; automated scoring and queue evaluation arrive in Phases 3–5.'
+                            ? 'Input snapshot is locked and awaiting evaluation. You can abandon this pending check-in without changing your index if an older pending day is blocking today.'
+                            : status === 'EVALUATED'
+                            ? 'This check-in has been evaluated and applied to the immutable growth ledger.'
+                            : status === 'ABANDONED'
+                            ? 'This check-in was abandoned without changing the index.'
                             : 'Past check-ins are read-only under v1 policy.'}
                         </p>
                       </div>
@@ -667,13 +693,31 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
             {/* Panel Footer */}
             <div className="px-6 py-5 border-t border-bg-border">
               {isLocked || !activeCheckIn ? (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-full py-3 rounded-lg border border-bg-border text-text-primary text-sm font-semibold hover:bg-bg-hover transition-colors"
-                >
-                  Close
-                </button>
+                <div className="flex gap-3">
+                  {activeCheckIn?.id && status === 'PENDING_EVALUATION' && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => {
+                        if (confirmAbandon) {
+                          abandonMutation.mutate(activeCheckIn.id!)
+                        } else {
+                          setConfirmAbandon(true)
+                        }
+                      }}
+                      className="flex-1 py-3 rounded-lg border border-accent-bear/30 text-accent-bear text-xs font-mono font-semibold hover:bg-accent-bear/10 transition-colors disabled:opacity-50"
+                    >
+                      {confirmAbandon ? 'Confirm Abandon?' : 'Abandon Pending'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="flex-1 py-3 rounded-lg border border-bg-border text-text-primary text-sm font-semibold hover:bg-bg-hover transition-colors"
+                  >
+                    Close
+                  </button>
+                </div>
               ) : status === 'PLAN_DRAFT' ? (
                 <div className="flex gap-3">
                   <button

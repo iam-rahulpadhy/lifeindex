@@ -8,8 +8,10 @@ import com.mub.myunfinishedbusiness.dto.UpdateProfileRequest;
 import com.mub.myunfinishedbusiness.entity.DailyCheckInStatus;
 import com.mub.myunfinishedbusiness.entity.PasswordResetToken;
 import com.mub.myunfinishedbusiness.entity.User;
+import com.mub.myunfinishedbusiness.entity.UserIndexState;
 import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
 import com.mub.myunfinishedbusiness.repository.PasswordResetTokenRepository;
+import com.mub.myunfinishedbusiness.repository.UserIndexStateRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
 import com.mub.myunfinishedbusiness.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +54,7 @@ public class AuthService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
+    private final UserIndexStateRepository userIndexStateRepository;
     private final DailyCheckInRepository dailyCheckInRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
@@ -121,6 +124,12 @@ public class AuthService {
             .build();
 
         userRepository.save(user);
+        userIndexStateRepository.save(UserIndexState.builder()
+            .userId(user.getId())
+            .currentPrice(user.getInitialIndex())
+            .lastSequence(0L)
+            .updatedAt(LocalDateTime.now(clock))
+            .build());
 
         String token = tokenProvider.generateToken(user.getUsername());
         return buildAuthResponse(token, user);

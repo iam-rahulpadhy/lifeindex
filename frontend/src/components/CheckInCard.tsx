@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronDown, Clock, Lock, CheckCircle2, Eye } from 'lucide-react'
+import { ChevronDown, Clock, Lock, CheckCircle2, Eye, Ban } from 'lucide-react'
 import { format } from 'date-fns'
 import clsx from 'clsx'
 import type { DailyCheckIn } from '../types'
@@ -17,7 +17,11 @@ export default function CheckInCard({ checkIn, onOpen }: CheckInCardProps) {
   const completedGoals = checkIn.goals.filter((g) => g.completed).length
 
   const statusMeta =
-    checkIn.status === 'PENDING_EVALUATION'
+    checkIn.status === 'EVALUATED'
+      ? { label: 'Evaluated', icon: <CheckCircle2 size={11} />, cls: 'bull-bg' }
+      : checkIn.status === 'ABANDONED'
+      ? { label: 'Abandoned', icon: <Ban size={11} />, cls: 'bg-bg-surface text-text-muted border border-bg-border' }
+      : checkIn.status === 'PENDING_EVALUATION'
       ? { label: 'Pending Eval', icon: <Clock size={11} />, cls: 'bg-bg-card text-text-primary border border-bg-border' }
       : checkIn.status === 'PLAN_COMMITTED'
       ? { label: 'Committed', icon: <Lock size={11} />, cls: 'bg-bg-surface text-text-secondary border border-bg-border' }
@@ -123,7 +127,9 @@ export default function CheckInCard({ checkIn, onOpen }: CheckInCardProps) {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-bg-border text-text-secondary text-xs font-mono hover:text-text-primary hover:bg-bg-hover transition-colors"
               >
                 <Eye size={12} />
-                {checkIn.status === 'PENDING_EVALUATION' ? 'View Snapshot' : 'Open Check-In'}
+                {checkIn.status === 'PENDING_EVALUATION' || checkIn.status === 'EVALUATED' || checkIn.status === 'ABANDONED'
+                  ? 'View Snapshot'
+                  : 'Open Check-In'}
               </button>
             </div>
           </motion.div>

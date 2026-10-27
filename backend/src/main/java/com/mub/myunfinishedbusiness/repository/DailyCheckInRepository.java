@@ -29,17 +29,35 @@ public interface DailyCheckInRepository extends JpaRepository<DailyCheckIn, UUID
         @Param("localDate") LocalDate localDate
     );
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT dc FROM DailyCheckIn dc WHERE dc.id = :id AND dc.user = :user")
+    Optional<DailyCheckIn> findByIdAndUserForUpdate(
+        @Param("id") UUID id,
+        @Param("user") User user
+    );
+
     @EntityGraph(attributePaths = "goals")
     List<DailyCheckIn> findByUserOrderByLocalDateDesc(User user);
 
     @EntityGraph(attributePaths = "goals")
     Optional<DailyCheckIn> findWithGoalsByIdAndUser(UUID id, User user);
 
-    boolean existsByUserAndLocalDateAfter(User user, LocalDate localDate);
-
     boolean existsByUserAndStatusNotAndLocalDateAfter(
         User user,
         DailyCheckInStatus status,
         LocalDate localDate
+    );
+
+    boolean existsByUserAndStatusAndIdNot(
+        User user,
+        DailyCheckInStatus status,
+        UUID id
+    );
+
+    boolean existsByUserAndStatus(User user, DailyCheckInStatus status);
+
+    Optional<DailyCheckIn> findFirstByUserAndStatusOrderByLocalDateAsc(
+        User user,
+        DailyCheckInStatus status
     );
 }

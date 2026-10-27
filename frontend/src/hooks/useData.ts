@@ -21,6 +21,14 @@ export function useChartData(range: '1W' | '1M' | 'ALL') {
   })
 }
 
+export function useGrowthEvents() {
+  return useQuery({
+    queryKey: ['stock', 'events'],
+    queryFn: stockApi.getEvents,
+    staleTime: 60_000,
+  })
+}
+
 export function useLedger() {
   return useQuery({
     queryKey: ['ledger'],

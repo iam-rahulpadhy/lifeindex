@@ -12,7 +12,13 @@ import LogEntryPanel from '../components/LogEntryPanel'
 import LedgerCard from '../components/LedgerCard'
 import CheckInCard from '../components/CheckInCard'
 import SettingsModal from '../components/SettingsModal'
-import { useStockSummary, useLedger, useTodayCheckIn, useCheckIns } from '../hooks/useData'
+import {
+  useStockSummary,
+  useChartData,
+  useLedger,
+  useTodayCheckIn,
+  useCheckIns,
+} from '../hooks/useData'
 import { useAuthStore } from '../store/authStore'
 import type { DailyCheckIn } from '../types'
 
@@ -27,10 +33,10 @@ export default function DashboardPage() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [selectedCheckIn, setSelectedCheckIn] = useState<DailyCheckIn | null>(null)
   const [chartRange, setChartRange] = useState<'1W' | '1M' | 'ALL'>('ALL')
-  const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [avatarKey, setAvatarKey] = useState(0)
 
   const { data: summary, isLoading: summaryLoading } = useStockSummary()
+  const { data: chartPoints, isLoading: chartLoading } = useChartData(chartRange)
   const { data: ledgerEntries, isLoading: ledgerLoading } = useLedger()
   const { data: todayCheckIn, isLoading: todayLoading } = useTodayCheckIn()
   const { data: checkInHistory, isLoading: checkInsLoading } = useCheckIns()
@@ -88,25 +94,6 @@ export default function DashboardPage() {
   const recentCheckIns = useMemo(() => (checkInHistory ?? []).slice(0, 5), [checkInHistory])
   const recentLedger = useMemo(() => (ledgerEntries ? [...ledgerEntries].reverse().slice(0, 3) : []), [ledgerEntries])
 
-  // Unique tags across ledger and check-ins
-  const availableTags = useMemo(() => {
-    const allTags = new Set<string>()
-    ledgerEntries?.forEach((e) => {
-      if (e.tags) e.tags.split(',').map((t) => t.trim()).forEach((t) => { if (t) allTags.add(t) })
-    })
-    checkInHistory?.forEach((c) => {
-      if (c.tags) c.tags.split(',').map((t) => t.trim()).forEach((t) => { if (t) allTags.add(t) })
-    })
-    return Array.from(allTags)
-  }, [ledgerEntries, checkInHistory])
-
-  // Filtered finalized entries for the chart
-  const filteredEntries = useMemo(() => ledgerEntries?.filter((e) => {
-    if (!selectedTag) return true
-    if (!e.tags) return false
-    return e.tags.split(',').map((t) => t.trim()).includes(selectedTag)
-  }), [ledgerEntries, selectedTag])
-
   const quickActionMeta = (() => {
     if (todayLoading || !todayCheckIn) {
       return {
@@ -136,10 +123,24 @@ export default function DashboardPage() {
           : 'Empty plan committed · Write your evening reflection when ready.',
       }
     }
+    if (todayCheckIn.status === 'EVALUATED') {
+      return {
+        badge: `Evaluated · ${todayCheckIn.localDate}`,
+        buttonLabel: "View Today's Snapshot",
+        hint: 'Daily evaluation applied to your authoritative growth ledger.',
+      }
+    }
+    if (todayCheckIn.status === 'ABANDONED') {
+      return {
+        badge: `Abandoned · ${todayCheckIn.localDate}`,
+        buttonLabel: "View Today's Snapshot",
+        hint: 'Abandoned without modifying the index.',
+      }
+    }
     return {
       badge: `Pending Evaluation · ${todayCheckIn.localDate}`,
       buttonLabel: "View Today's Snapshot",
-      hint: 'Snapshot locked. Index remains unchanged until automated evaluation.',
+      hint: 'Snapshot locked. Awaiting automated evaluation.',
     }
   })()
 
@@ -242,25 +243,18 @@ export default function DashboardPage() {
 
               <div className="flex items-center justify-between mb-6 relative z-10 flex-wrap gap-4">
                 <h2 className="text-text-primary font-bold text-sm tracking-wide uppercase">Growth Chart</h2>
-
-                <div className="flex items-center gap-4">
-                  {availableTags.length > 0 && (
-                    <select
-                      value={selectedTag || ''}
-                      onChange={(e) => setSelectedTag(e.target.value || null)}
-                      className="bg-bg-surface border border-bg-border rounded-lg px-3 py-1.5 text-xs font-mono text-text-primary focus:outline-none focus:border-text-muted transition-colors appearance-none"
-                    >
-                      <option value="">All Tags</option>
-                      {availableTags.map((t) => (
-                        <option key={t} value={t}>#{t}</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                  Authoritative Ledger
+                </span>
               </div>
 
               <div className="flex-1 relative z-10 overflow-hidden">
-                <StockChart filteredEntries={filteredEntries} range={chartRange} onRangeChange={setChartRange} />
+                <StockChart
+                  chartPoints={chartPoints}
+                  isLoading={chartLoading}
+                  range={chartRange}
+                  onRangeChange={setChartRange}
+                />
               </div>
             </div>
 

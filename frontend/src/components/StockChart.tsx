@@ -1,32 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createChart, ColorType, LineStyle, type IChartApi, type ISeriesApi, type LineData, type SeriesMarker, type Time } from 'lightweight-charts'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
-import { subWeeks, subMonths, parseISO } from 'date-fns'
 import { useThemeStore } from '../store/themeStore'
-import type { DailyLedger } from '../types'
+import type { StockChartPoint } from '../types'
 
 type Range = '1W' | '1M' | 'ALL'
 
 const RANGES: Range[] = ['1W', '1M', 'ALL']
 
 interface StockChartProps {
-  filteredEntries?: DailyLedger[]
+  chartPoints?: StockChartPoint[]
+  isLoading?: boolean
   range: Range
   onRangeChange: (r: Range) => void
 }
 
-export default function StockChart({ filteredEntries, range, onRangeChange }: StockChartProps) {
-  const data = (() => {
-    if (!filteredEntries) return []
-    const sorted = [...filteredEntries].sort((a, b) => a.entryDate.localeCompare(b.entryDate))
-    if (range === 'ALL') return sorted
-    const now = new Date()
-    const cutoff = range === '1W' ? subWeeks(now, 1) : subMonths(now, 1)
-    return sorted.filter(e => parseISO(e.entryDate) >= cutoff)
-  })()
+export default function StockChart({ chartPoints, isLoading: loadingProp, range, onRangeChange }: StockChartProps) {
+  const data = useMemo(() => {
+    if (!chartPoints) return []
+    return [...chartPoints].sort((a, b) => a.entryDate.localeCompare(b.entryDate))
+  }, [chartPoints])
 
-  const isLoading = !filteredEntries
+  const isLoading = loadingProp ?? !chartPoints
 
   const theme = useThemeStore((s) => s.theme)
   const isDark = theme === 'dark'

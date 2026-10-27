@@ -36,4 +36,9 @@ export const checkInsApi = {
     const res = await apiClient.post<DailyCheckIn>('/checkins/today/submit', data ?? null)
     return res.data
   },
+
+  abandon: async (id: string): Promise<DailyCheckIn> => {
+    const res = await apiClient.post<DailyCheckIn>(`/checkins/${id}/abandon`)
+    return res.data
+  },
 }

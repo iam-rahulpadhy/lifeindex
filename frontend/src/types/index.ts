@@ -21,7 +21,12 @@ export interface DailyLedger {
   createdAt: string
 }
 
-export type DailyCheckInStatus = 'PLAN_DRAFT' | 'PLAN_COMMITTED' | 'PENDING_EVALUATION'
+export type DailyCheckInStatus =
+  | 'PLAN_DRAFT'
+  | 'PLAN_COMMITTED'
+  | 'PENDING_EVALUATION'
+  | 'EVALUATED'
+  | 'ABANDONED'
 
 export interface DailyGoal {
   id: string
@@ -91,6 +96,41 @@ export interface StockSummary {
   allTimeHigh: number | null
   allTimeLow: number | null
   totalEntries: number
+}
+
+export interface StockChartPoint {
+  entryDate: string
+  closingPrice: number
+  percentageChange: number
+  eventCount: number
+  latestSequence: number
+  latestAppliedAt: string
+}
+
+export interface GrowthEvent {
+  id: string
+  sequenceNumber: number
+  eventType: 'DAILY_EVALUATION' | 'MILESTONE_COMPLETED' | 'MILESTONE_MISSED'
+  sourceId: string
+  effectiveDate: string
+  appliedAt: string
+  scoringVersion: string
+  progressAssessment?: number
+  restOrContext: boolean
+  ambiguousOrInsufficient: boolean
+  goalsTotal?: number
+  goalsCompleted?: number
+  baseline?: number
+  progressComponent?: number
+  baselineComponent?: number
+  goalComponent?: number
+  milestoneComponent?: number
+  appliedPercent: number
+  oldPrice: number
+  priceDelta: number
+  newPrice: number
+  summaryPoints: string[]
+  evidenceExplanation?: string
 }
 
 export interface ChartDataPoint {
