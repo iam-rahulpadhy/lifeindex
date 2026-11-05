@@ -3,6 +3,15 @@ import { stockApi } from '../api/stock'
 import { ledgerApi } from '../api/ledger'
 import { getMilestones } from '../api/milestones'
 import { checkInsApi } from '../api/checkins'
+import { authApi } from '../api/auth'
+
+export function useAuthFeatures() {
+  return useQuery({
+    queryKey: ['auth', 'features'],
+    queryFn: authApi.getFeatures,
+    staleTime: 5 * 60 * 1000,
+  })
+}
 
 export function useStockSummary() {
   return useQuery({

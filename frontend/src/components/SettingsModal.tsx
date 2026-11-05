@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../store/authStore'
 import apiClient from '../api/apiClient'
 import { authApi } from '../api/auth'
+import { useAuthFeatures } from '../hooks/useData'
+import BooleanToggle from './BooleanToggle'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -30,7 +32,8 @@ const COMMON_TIMEZONES = [
 
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const queryClient = useQueryClient()
-  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, updateProfile } = useAuthStore()
+  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, updateProfile } = useAuthStore()
+  const { data: features } = useAuthFeatures()
 
   const [editName, setEditName] = useState(displayName || '')
   const [editBio, setEditBio] = useState(bio || '')
@@ -40,6 +43,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     customDisciplines ? customDisciplines.split(',').join('\n') : ''
   )
   const [editTimezone, setEditTimezone] = useState(timezone || 'UTC')
+  const [editAiOptIn, setEditAiOptIn] = useState(Boolean(aiAnalysisOptIn))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
@@ -54,11 +58,12 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setBtnName(captureButtonName || 'Daily Overview')
       setDisciplines(customDisciplines ? customDisciplines.split(',').join('\n') : '')
       setEditTimezone(timezone || 'UTC')
+      setEditAiOptIn(Boolean(aiAnalysisOptIn))
       setAvatarFile(null)
       setAvatarPreview(null)
       setError(null)
     }
-  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone])
+  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn])
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -94,6 +99,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         captureButtonName: btnName,
         customDisciplines: formattedDisciplines,
         timezone: editTimezone.trim() || 'UTC',
+        aiAnalysisOptIn: editAiOptIn,
       })
 
       updateProfile({
@@ -103,6 +109,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         captureButtonName: res.captureButtonName || null,
         customDisciplines: res.customDisciplines || null,
         timezone: res.timezone || 'UTC',
+        aiAnalysisOptIn: Boolean(res.aiAnalysisOptIn),
       })
 
       if (avatarFile) {
@@ -296,6 +303,27 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 <p className="text-xs text-text-muted mt-2">
                   Optional quick-add templates for your morning goal plan (one per line).
                 </p>
+              </div>
+
+              <div className="border-t border-bg-border pt-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-text-secondary">
+                    AI Analysis &amp; Privacy
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-bg-border text-text-muted">
+                    {features?.aiProviderLabel || 'Synthetic Demo'}
+                  </span>
+                </div>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  {features?.aiPrivacyNotice ||
+                    'External AI analysis transmits only bounded daily reflection data when opted in; synthetic demo mode runs offline without external API calls.'}
+                </p>
+                <BooleanToggle
+                  id="ai-opt-in-toggle"
+                  label="Opt in to external AI journal analysis"
+                  value={editAiOptIn}
+                  onChange={setEditAiOptIn}
+                />
               </div>
 
               {error && (

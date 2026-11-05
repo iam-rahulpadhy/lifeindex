@@ -1,5 +1,6 @@
 package com.mub.myunfinishedbusiness;
 
+import com.mub.myunfinishedbusiness.ai.AiProperties;
 import com.mub.myunfinishedbusiness.dto.ForgotPasswordRequest;
 import com.mub.myunfinishedbusiness.dto.ResetPasswordRequest;
 import com.mub.myunfinishedbusiness.entity.PasswordResetToken;
@@ -114,6 +115,7 @@ class SecurityUnitTests {
             authManager,
             tokenRepo,
             emailService,
+            new AiProperties(),
             mutableClock
         );
         ReflectionTestUtils.setField(authService, "tokenTtlMinutes", 15L);

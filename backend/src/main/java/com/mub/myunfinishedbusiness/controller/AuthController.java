@@ -1,5 +1,6 @@
 package com.mub.myunfinishedbusiness.controller;
 
+import com.mub.myunfinishedbusiness.dto.AuthFeaturesResponse;
 import com.mub.myunfinishedbusiness.dto.AuthRequest;
 import com.mub.myunfinishedbusiness.dto.AuthResponse;
 import com.mub.myunfinishedbusiness.dto.ForgotPasswordRequest;
@@ -25,10 +26,8 @@ public class AuthController {
     private final AuthService authService;
 
     @GetMapping("/features")
-    public ResponseEntity<Map<String, Boolean>> getAuthFeatures() {
-        return ResponseEntity.ok(Map.of(
-            "passwordResetEnabled", authService.isPasswordResetEnabled()
-        ));
+    public ResponseEntity<AuthFeaturesResponse> getAuthFeatures() {
+        return ResponseEntity.ok(authService.getAuthFeatures());
     }
 
     @GetMapping("/me")

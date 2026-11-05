@@ -252,7 +252,10 @@ class Phase1SecurityAndFoundationTests {
     void passwordResetIsSafelyDisabledWithoutMailConfigAndCorsIsExplicit() throws Exception {
         mockMvc.perform(get("/api/auth/features"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.passwordResetEnabled").value(false));
+            .andExpect(jsonPath("$.passwordResetEnabled").value(false))
+            .andExpect(jsonPath("$.aiMode").value("synthetic"))
+            .andExpect(jsonPath("$.externalAiConfigured").value(false))
+            .andExpect(jsonPath("$.aiPrivacyNotice").isNotEmpty());
 
         mockMvc.perform(post("/api/auth/forgot-password")
                 .contentType(MediaType.APPLICATION_JSON)

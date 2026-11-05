@@ -85,6 +85,8 @@ export interface AuthResponse {
   captureButtonName?: string
   customDisciplines?: string
   timezone?: string
+  aiAnalysisOptIn?: boolean
+  aiOptInAt?: string | null
   role: string
 }
 

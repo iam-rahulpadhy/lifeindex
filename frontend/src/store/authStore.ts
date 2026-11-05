@@ -10,6 +10,7 @@ interface AuthState {
   captureButtonName: string | null
   customDisciplines: string | null
   timezone: string | null
+  aiAnalysisOptIn: boolean
   role: string | null
   setAuth: (
     token: string,
@@ -20,7 +21,8 @@ interface AuthState {
     captureButtonName: string | null,
     customDisciplines: string | null,
     role: string,
-    timezone?: string | null
+    timezone?: string | null,
+    aiAnalysisOptIn?: boolean
   ) => void
   updateProfile: (data: {
     displayName?: string | null
@@ -29,6 +31,7 @@ interface AuthState {
     captureButtonName?: string | null
     customDisciplines?: string | null
     timezone?: string | null
+    aiAnalysisOptIn?: boolean
   }) => void
   clearAuth: () => void
 }
@@ -44,9 +47,32 @@ export const useAuthStore = create<AuthState>()(
       captureButtonName: null,
       customDisciplines: null,
       timezone: 'UTC',
+      aiAnalysisOptIn: false,
       role: null,
-      setAuth: (token, username, displayName, bio, quotation, captureButtonName, customDisciplines, role, timezone = 'UTC') =>
-        set({ token, username, displayName, bio, quotation, captureButtonName, customDisciplines, role, timezone }),
+      setAuth: (
+        token,
+        username,
+        displayName,
+        bio,
+        quotation,
+        captureButtonName,
+        customDisciplines,
+        role,
+        timezone = 'UTC',
+        aiAnalysisOptIn = false
+      ) =>
+        set({
+          token,
+          username,
+          displayName,
+          bio,
+          quotation,
+          captureButtonName,
+          customDisciplines,
+          role,
+          timezone,
+          aiAnalysisOptIn,
+        }),
       updateProfile: (data) => set((state) => ({ ...state, ...data })),
       clearAuth: () =>
         set({
@@ -58,6 +84,7 @@ export const useAuthStore = create<AuthState>()(
           captureButtonName: null,
           customDisciplines: null,
           timezone: 'UTC',
+          aiAnalysisOptIn: false,
           role: null,
         }),
     }),

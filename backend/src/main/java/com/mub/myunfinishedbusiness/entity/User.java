@@ -67,6 +67,13 @@ public class User {
     @Builder.Default
     private String timezone = DEFAULT_TIMEZONE;
 
+    @Column(name = "ai_analysis_opt_in", nullable = false)
+    @Builder.Default
+    private boolean aiAnalysisOptIn = false;
+
+    @Column(name = "ai_opt_in_at")
+    private LocalDateTime aiOptInAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

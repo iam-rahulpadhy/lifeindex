@@ -18,5 +18,7 @@ public class AuthResponse {
     private String captureButtonName;
     private String customDisciplines;
     private String timezone;
+    private boolean aiAnalysisOptIn;
+    private String aiOptInAt;
     private String role;
 }

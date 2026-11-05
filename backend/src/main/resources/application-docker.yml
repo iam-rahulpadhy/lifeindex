@@ -23,3 +23,13 @@ app:
   password-reset:
     enabled: ${PASSWORD_RESET_ENABLED:false}
     from-email: ${MAIL_FROM:}
+
+  ai:
+    mode: ${AI_ANALYSIS_MODE:synthetic}
+    prompt-version: ${AI_PROMPT_VERSION:journal-extract-v1}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-4-hydrogen}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      connect-timeout-ms: ${GEMINI_CONNECT_TIMEOUT_MS:5000}
+      request-timeout-ms: ${GEMINI_REQUEST_TIMEOUT_MS:15000}

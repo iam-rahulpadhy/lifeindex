@@ -9,6 +9,10 @@ export interface ResetPasswordRequest {
 
 export interface AuthFeatures {
   passwordResetEnabled: boolean
+  aiMode: string
+  externalAiConfigured: boolean
+  aiProviderLabel: string
+  aiPrivacyNotice: string
 }
 
 export const authApi = {
@@ -43,6 +47,7 @@ export const authApi = {
     captureButtonName?: string
     customDisciplines?: string
     timezone?: string
+    aiAnalysisOptIn?: boolean
   }): Promise<AuthResponse> => {
     const res = await apiClient.put<AuthResponse>('/auth/profile', data)
     return res.data

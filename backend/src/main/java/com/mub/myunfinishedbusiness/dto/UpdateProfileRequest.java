@@ -22,4 +22,6 @@ public class UpdateProfileRequest {
 
     @Size(max = 64, message = "Timezone cannot exceed 64 characters")
     private String timezone;
+
+    private Boolean aiAnalysisOptIn;
 }

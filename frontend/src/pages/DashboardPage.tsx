@@ -67,6 +67,7 @@ export default function DashboardPage() {
           captureButtonName: profile.captureButtonName || null,
           customDisciplines: profile.customDisciplines || null,
           timezone: profile.timezone || 'UTC',
+          aiAnalysisOptIn: Boolean(profile.aiAnalysisOptIn),
         })
       })
       .catch(() => {

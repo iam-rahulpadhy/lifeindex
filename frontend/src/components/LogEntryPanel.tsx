@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { checkInsApi } from '../api/checkins'
-import { useCheckIns, useLedger, useTodayCheckIn } from '../hooks/useData'
+import { useCheckIns, useLedger, useTodayCheckIn, useAuthFeatures } from '../hooks/useData'
 import type { DailyCheckIn, DailyGoalDraftItem } from '../types'
 import BooleanToggle from './BooleanToggle'
 import { useAuthStore } from '../store/authStore'
@@ -22,11 +22,12 @@ const MAX_JOURNAL_LENGTH = 5000
 
 export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogEntryPanelProps) {
   const queryClient = useQueryClient()
-  const { customDisciplines } = useAuthStore()
+  const { customDisciplines, aiAnalysisOptIn } = useAuthStore()
 
   const { data: todayCheckIn, isLoading: todayLoading } = useTodayCheckIn()
   const { data: checkInHistory } = useCheckIns()
   const { data: ledgerEntries } = useLedger()
+  const { data: features } = useAuthFeatures()
 
   // Active check-in being viewed/edited: either the selected historical entry or today's server check-in
   const activeCheckIn = selectedCheckIn ?? todayCheckIn ?? null
@@ -549,6 +550,27 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                           placeholder="What happened today? Be honest, concrete, and grounded in what you actually did or experienced..."
                           className="w-full bg-bg-base border border-bg-border rounded-lg px-4 py-3 text-text-primary text-sm focus:outline-none focus:border-accent-bull/50 transition-colors resize-none h-40 font-sans leading-relaxed"
                         />
+                      </div>
+
+                      {/* AI Mode & Privacy Indicator */}
+                      <div className="glass-card px-4 py-3 text-[11px] font-mono text-text-muted leading-relaxed space-y-1">
+                        <div className="flex items-center justify-between text-text-secondary">
+                          <span>Evaluation Mode</span>
+                          <span className="px-2 py-0.5 rounded border border-bg-border text-[10px]">
+                            {features?.aiMode === 'gemini'
+                              ? aiAnalysisOptIn
+                                ? 'External AI (Opted In)'
+                                : 'Opt-In Required'
+                              : 'Synthetic Demo (Offline)'}
+                          </span>
+                        </div>
+                        <p>
+                          {features?.aiMode === 'gemini' && !aiAnalysisOptIn
+                            ? 'External AI is configured on the server, but your account has not opted in (configure in Profile Settings).'
+                            : features?.aiMode === 'gemini'
+                            ? 'Only bounded daily reflection data (no identity or history) is shared on evaluation.'
+                            : 'Synthetic demo mode evaluates deterministically offline without external API calls.'}
+                        </p>
                       </div>
 
                       {/* Focus Tags */}

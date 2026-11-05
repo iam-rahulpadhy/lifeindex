@@ -27,3 +27,12 @@ app:
   password-reset:
     enabled: false
     from-email: ""
+  ai:
+    mode: synthetic
+    prompt-version: journal-extract-v1
+    gemini:
+      api-key: ""
+      model: gemini-4-hydrogen
+      base-url: https://generativelanguage.googleapis.com
+      connect-timeout-ms: 1000
+      request-timeout-ms: 2000

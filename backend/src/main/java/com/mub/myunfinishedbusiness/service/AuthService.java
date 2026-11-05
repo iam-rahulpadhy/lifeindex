@@ -1,5 +1,8 @@
 package com.mub.myunfinishedbusiness.service;
 
+import com.mub.myunfinishedbusiness.ai.AiProperties;
+import com.mub.myunfinishedbusiness.ai.JournalAnalysisService;
+import com.mub.myunfinishedbusiness.dto.AuthFeaturesResponse;
 import com.mub.myunfinishedbusiness.dto.AuthRequest;
 import com.mub.myunfinishedbusiness.dto.AuthResponse;
 import com.mub.myunfinishedbusiness.dto.ForgotPasswordRequest;
@@ -61,6 +64,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final PasswordResetTokenRepository tokenRepository;
     private final EmailService emailService;
+    private final AiProperties aiProperties;
     private final Clock clock;
 
     @Value("${app.default-timezone:UTC}")
@@ -80,8 +84,14 @@ public class AuthService {
 
     private final Map<String, Deque<Instant>> rateLimitWindows = new ConcurrentHashMap<>();
 
-    public boolean isPasswordResetEnabled() {
-        return emailService.isPasswordResetConfigured();
+    public AuthFeaturesResponse getAuthFeatures() {
+        return new AuthFeaturesResponse(
+            emailService.isPasswordResetConfigured(),
+            aiProperties.getMode(),
+            aiProperties.isExternalModeConfigured(),
+            aiProperties.activeProviderLabel(),
+            JournalAnalysisService.PRIVACY_NOTICE
+        );
     }
 
     @Transactional
@@ -254,6 +264,16 @@ public class AuthService {
             }
         }
 
+        if (request.getAiAnalysisOptIn() != null) {
+            boolean optedIn = request.getAiAnalysisOptIn();
+            if (optedIn && !user.isAiAnalysisOptIn()) {
+                user.setAiOptInAt(LocalDateTime.now(clock));
+            } else if (!optedIn) {
+                user.setAiOptInAt(null);
+            }
+            user.setAiAnalysisOptIn(optedIn);
+        }
+
         userRepository.save(user);
         return buildAuthResponse(tokenProvider.generateToken(user.getUsername()), user);
     }
@@ -326,6 +346,8 @@ public class AuthService {
             .captureButtonName(user.getCaptureButtonName())
             .customDisciplines(user.getCustomDisciplines())
             .timezone(user.getTimezone())
+            .aiAnalysisOptIn(user.isAiAnalysisOptIn())
+            .aiOptInAt(user.getAiOptInAt() != null ? user.getAiOptInAt().toString() : null)
             .role(user.getRole().name())
             .build();
     }
