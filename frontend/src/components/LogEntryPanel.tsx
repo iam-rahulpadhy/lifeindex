@@ -2,11 +2,11 @@ import { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   X, Plus, Calendar, FileText, Target, Tag, Lock, CheckCircle2,
-  Clock, ShieldAlert, Trash2, Save, Send, Sparkles
+  Clock, ShieldAlert, Trash2, Save, Send, Sparkles, RefreshCw, AlertTriangle
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { checkInsApi } from '../api/checkins'
-import { useCheckIns, useLedger, useTodayCheckIn, useAuthFeatures } from '../hooks/useData'
+import { useCheckIns, useLedger, useTodayCheckIn, useAuthFeatures, useEvaluationJob } from '../hooks/useData'
 import type { DailyCheckIn, DailyGoalDraftItem } from '../types'
 import BooleanToggle from './BooleanToggle'
 import { useAuthStore } from '../store/authStore'
@@ -29,11 +29,20 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
   const { data: ledgerEntries } = useLedger()
   const { data: features } = useAuthFeatures()
 
-  // Active check-in being viewed/edited: either the selected historical entry or today's server check-in
-  const activeCheckIn = selectedCheckIn ?? todayCheckIn ?? null
+  // Active check-in being viewed/edited: resolve from live query caches so polling updates reflect immediately
+  const activeCheckIn =
+    (selectedCheckIn
+      ? checkInHistory?.find((c) => c.id === selectedCheckIn.id) ?? selectedCheckIn
+      : todayCheckIn) ?? null
   const isHistoricalReadOnly = Boolean(
-    selectedCheckIn && todayCheckIn && selectedCheckIn.localDate !== todayCheckIn.localDate
+    activeCheckIn && todayCheckIn && activeCheckIn.localDate !== todayCheckIn.localDate
   )
+  const trackedJobId =
+    isOpen && activeCheckIn?.status === 'PENDING_EVALUATION'
+      ? activeCheckIn.evaluationJob?.id
+      : null
+  const { data: polledJob } = useEvaluationJob(trackedJobId)
+  const liveJob = polledJob ?? activeCheckIn?.evaluationJob ?? null
 
   const [draftGoals, setDraftGoals] = useState<DailyGoalDraftItem[]>([])
   const [newGoalText, setNewGoalText] = useState('')
@@ -143,12 +152,24 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     onError: (err) => setError(extractErr(err, 'Failed to abandon pending check-in.')),
   })
 
+  const retryMutation = useMutation({
+    mutationFn: checkInsApi.retryEvaluationJob,
+    onSuccess: () => {
+      invalidateCheckIns()
+      queryClient.invalidateQueries({ queryKey: ['evaluation-job'] })
+      setNotice('Evaluation re-queued. Index updates once finished.')
+      setError(null)
+    },
+    onError: (err) => setError(extractErr(err, 'Failed to retry evaluation.')),
+  })
+
   const isPending =
     saveDraftPlanMutation.isPending ||
     commitPlanMutation.isPending ||
     saveEveningDraftMutation.isPending ||
     submitReflectionMutation.isPending ||
-    abandonMutation.isPending
+    abandonMutation.isPending ||
+    retryMutation.isPending
 
   const status = activeCheckIn?.status ?? 'PLAN_DRAFT'
   const isLocked =
@@ -616,13 +637,30 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                   {isLocked && (
                     <>
                       <div className="glass-card p-4 border border-bg-border space-y-1.5">
-                        <div className="flex items-center gap-2 text-xs font-mono font-semibold text-text-primary">
-                          <ShieldAlert size={14} className="text-accent-bull" />
-                          <span>{activeCheckIn.evaluationStateLabel}</span>
+                        <div className="flex items-center justify-between gap-2 text-xs font-mono font-semibold text-text-primary">
+                          <span className="flex items-center gap-2">
+                            {status === 'PENDING_EVALUATION' && liveJob?.status === 'FAILED' ? (
+                              <AlertTriangle size={14} className="text-accent-bear" />
+                            ) : status === 'PENDING_EVALUATION' && liveJob?.status === 'PROCESSING' ? (
+                              <RefreshCw size={14} className="text-accent-bull animate-spin" />
+                            ) : (
+                              <ShieldAlert size={14} className="text-accent-bull" />
+                            )}
+                            <span>{activeCheckIn.evaluationStateLabel}</span>
+                          </span>
+                          {liveJob && (
+                            <span className="text-[10px] font-mono text-text-muted">
+                              {liveJob.status} · {liveJob.attempts}/{liveJob.maxAttempts}
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-text-muted leading-relaxed">
-                          {status === 'PENDING_EVALUATION'
-                            ? 'Input snapshot is locked and awaiting evaluation. You can abandon this pending check-in without changing your index if an older pending day is blocking today.'
+                          {status === 'PENDING_EVALUATION' && liveJob?.status === 'FAILED'
+                            ? (liveJob.errorMessage || 'Evaluation could not finish. Retry without creating duplicate events, or abandon if needed.')
+                            : status === 'PENDING_EVALUATION' && liveJob?.status === 'PROCESSING'
+                            ? 'Worker is evaluating your locked snapshot. Index changes apply atomically only after ledger commit.'
+                            : status === 'PENDING_EVALUATION'
+                            ? 'Snapshot locked and queued in PostgreSQL. Polling automatically until evaluation completes; you may also abandon without changing your index.'
                             : status === 'EVALUATED'
                             ? 'This check-in has been evaluated and applied to the immutable growth ledger.'
                             : status === 'ABANDONED'
@@ -715,7 +753,18 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
             {/* Panel Footer */}
             <div className="px-6 py-5 border-t border-bg-border">
               {isLocked || !activeCheckIn ? (
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
+                  {activeCheckIn?.id && status === 'PENDING_EVALUATION' && liveJob?.id && liveJob.status === 'FAILED' && (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => retryMutation.mutate(liveJob.id)}
+                      className="flex-1 py-3 px-4 rounded-lg bg-accent-bull text-bg-base text-xs font-mono font-bold hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-1.5"
+                    >
+                      <RefreshCw size={13} />
+                      {retryMutation.isPending ? 'Re-queuing...' : 'Retry Evaluation'}
+                    </button>
+                  )}
                   {activeCheckIn?.id && status === 'PENDING_EVALUATION' && (
                     <button
                       type="button"
@@ -727,7 +776,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                           setConfirmAbandon(true)
                         }
                       }}
-                      className="flex-1 py-3 rounded-lg border border-accent-bear/30 text-accent-bear text-xs font-mono font-semibold hover:bg-accent-bear/10 transition-colors disabled:opacity-50"
+                      className="flex-1 py-3 px-4 rounded-lg border border-accent-bear/30 text-accent-bear text-xs font-mono font-semibold hover:bg-accent-bear/10 transition-colors disabled:opacity-50"
                     >
                       {confirmAbandon ? 'Confirm Abandon?' : 'Abandon Pending'}
                     </button>
@@ -735,7 +784,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                   <button
                     type="button"
                     onClick={onClose}
-                    className="flex-1 py-3 rounded-lg border border-bg-border text-text-primary text-sm font-semibold hover:bg-bg-hover transition-colors"
+                    className="flex-1 py-3 px-4 rounded-lg border border-bg-border text-text-primary text-sm font-semibold hover:bg-bg-hover transition-colors"
                   >
                     Close
                   </button>

@@ -35,6 +35,29 @@ export interface DailyGoal {
   completed: boolean
 }
 
+export type EvaluationJobStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED'
+
+export interface EvaluationJob {
+  id: string
+  checkInId: string
+  localDate: string
+  status: EvaluationJobStatus
+  attempts: number
+  maxAttempts: number
+  availableAt: string
+  errorCode: string | null
+  errorMessage: string | null
+  growthEventId: string | null
+  createdAt: string
+  startedAt: string | null
+  completedAt: string | null
+}
+
 export interface DailyCheckIn {
   id: string | null
   localDate: string
@@ -50,6 +73,7 @@ export interface DailyCheckIn {
   journalUpdatedAt: string | null
   submittedAt: string | null
   evaluationStateLabel: string
+  evaluationJob?: EvaluationJob | null
 }
 
 export interface DailyGoalDraftItem {

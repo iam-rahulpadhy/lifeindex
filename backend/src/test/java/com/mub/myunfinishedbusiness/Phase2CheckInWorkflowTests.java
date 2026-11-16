@@ -223,10 +223,11 @@ class Phase2CheckInWorkflowTests {
                       "tags": "focus, recovery"
                     }
                     """.formatted(goal1Id)))
-            .andExpect(status().isOk())
+            .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING_EVALUATION"))
             .andExpect(jsonPath("$.submittedAt").isNotEmpty())
-            .andExpect(jsonPath("$.evaluationStateLabel").value("Pending Evaluation — Index Unchanged"));
+            .andExpect(jsonPath("$.evaluationStateLabel").value("Queued for Evaluation — Index Unchanged"))
+            .andExpect(jsonPath("$.evaluationJob.status").value("PENDING"));
 
         // Attempt to edit or duplicate submit after lock fails with 409
         mockMvc.perform(put("/api/checkins/today/evening")
@@ -279,7 +280,7 @@ class Phase2CheckInWorkflowTests {
                       "tags": "rest"
                     }
                     """))
-            .andExpect(status().isOk())
+            .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING_EVALUATION"))
             .andExpect(jsonPath("$.goals.length()").value(0));
     }
@@ -421,7 +422,7 @@ class Phase2CheckInWorkflowTests {
             List<Integer> submitStatuses = new ArrayList<>();
             submitStatuses.add(s1.get(10, TimeUnit.SECONDS));
             submitStatuses.add(s2.get(10, TimeUnit.SECONDS));
-            assertThat(submitStatuses).containsExactlyInAnyOrder(200, 409);
+            assertThat(submitStatuses).containsExactlyInAnyOrder(202, 409);
 
             // Strictly one row exists for this user
             long checkInCount = checkInRepository.findByUserOrderByLocalDateDesc(

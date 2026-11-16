@@ -55,11 +55,11 @@ public class DailyCheckInController {
   @PostMapping("/today/submit")
   public ResponseEntity<DailyCheckInResponse> submitReflection(
       @Valid @RequestBody(required = false) EveningReflectionRequest request) {
-    return ResponseEntity.ok(checkInService.submitEveningReflection(request));
+    return ResponseEntity.accepted().body(checkInService.submitEveningReflection(request));
   }
 
-    @PostMapping("/{id}/abandon")
-    public ResponseEntity<DailyCheckInResponse> abandonPending(@PathVariable UUID id) {
-        return ResponseEntity.ok(checkInService.abandonPendingCheckIn(id));
-    }
+  @PostMapping("/{id}/abandon")
+  public ResponseEntity<DailyCheckInResponse> abandonPending(@PathVariable UUID id) {
+    return ResponseEntity.ok(checkInService.abandonPendingCheckIn(id));
+  }
 }

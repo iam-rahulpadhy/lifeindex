@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronDown, Clock, Lock, CheckCircle2, Eye, Ban } from 'lucide-react'
+import { ChevronDown, Clock, Lock, CheckCircle2, Eye, Ban, RefreshCw, AlertTriangle } from 'lucide-react'
 import { format } from 'date-fns'
 import clsx from 'clsx'
 import type { DailyCheckIn } from '../types'
@@ -16,13 +16,18 @@ export default function CheckInCard({ checkIn, onOpen }: CheckInCardProps) {
   const totalGoals = checkIn.goals.length
   const completedGoals = checkIn.goals.filter((g) => g.completed).length
 
+  const jobStatus = checkIn.evaluationJob?.status
   const statusMeta =
     checkIn.status === 'EVALUATED'
       ? { label: 'Evaluated', icon: <CheckCircle2 size={11} />, cls: 'bull-bg' }
       : checkIn.status === 'ABANDONED'
       ? { label: 'Abandoned', icon: <Ban size={11} />, cls: 'bg-bg-surface text-text-muted border border-bg-border' }
+      : checkIn.status === 'PENDING_EVALUATION' && jobStatus === 'FAILED'
+      ? { label: 'Eval Failed', icon: <AlertTriangle size={11} />, cls: 'bear-bg' }
+      : checkIn.status === 'PENDING_EVALUATION' && jobStatus === 'PROCESSING'
+      ? { label: 'Evaluating', icon: <RefreshCw size={11} className="animate-spin" />, cls: 'bg-bg-card text-text-primary border border-bg-border' }
       : checkIn.status === 'PENDING_EVALUATION'
-      ? { label: 'Pending Eval', icon: <Clock size={11} />, cls: 'bg-bg-card text-text-primary border border-bg-border' }
+      ? { label: 'Queued', icon: <Clock size={11} />, cls: 'bg-bg-card text-text-primary border border-bg-border' }
       : checkIn.status === 'PLAN_COMMITTED'
       ? { label: 'Committed', icon: <Lock size={11} />, cls: 'bg-bg-surface text-text-secondary border border-bg-border' }
       : { label: 'Draft', icon: <CheckCircle2 size={11} />, cls: 'bg-bg-surface text-text-muted border border-bg-border' }
@@ -89,8 +94,15 @@ export default function CheckInCard({ checkIn, onOpen }: CheckInCardProps) {
           >
             <div className="px-4 pb-4 border-t border-bg-border pt-3 space-y-3">
               {checkIn.status === 'PENDING_EVALUATION' && (
-                <p className="text-[11px] font-mono text-text-muted">
-                  Snapshot locked · Pending evaluation (no manual or fake price movement).
+                <p className={clsx(
+                  'text-[11px] font-mono',
+                  jobStatus === 'FAILED' ? 'text-accent-bear' : 'text-text-muted'
+                )}>
+                  {jobStatus === 'FAILED'
+                    ? (checkIn.evaluationJob?.errorMessage || 'Evaluation failed. Open snapshot to retry.')
+                    : jobStatus === 'PROCESSING'
+                    ? 'Evaluating reflection · Index updates only after ledger commit.'
+                    : 'Snapshot locked · Queued for evaluation (index unchanged).'}
                 </p>
               )}
 

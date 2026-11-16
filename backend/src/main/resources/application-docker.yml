@@ -33,3 +33,12 @@ app:
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
       connect-timeout-ms: ${GEMINI_CONNECT_TIMEOUT_MS:5000}
       request-timeout-ms: ${GEMINI_REQUEST_TIMEOUT_MS:15000}
+
+  evaluation:
+    worker-enabled: ${EVALUATION_WORKER_ENABLED:true}
+    poll-interval-ms: ${EVALUATION_POLL_INTERVAL_MS:3000}
+    batch-size: ${EVALUATION_BATCH_SIZE:5}
+    lease-seconds: ${EVALUATION_LEASE_SECONDS:45}
+    max-attempts: ${EVALUATION_MAX_ATTEMPTS:5}
+    base-backoff-seconds: ${EVALUATION_BASE_BACKOFF_SECONDS:5}
+    max-backoff-seconds: ${EVALUATION_MAX_BACKOFF_SECONDS:300}

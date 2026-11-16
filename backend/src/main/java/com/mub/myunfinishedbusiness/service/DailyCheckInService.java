@@ -2,13 +2,17 @@ package com.mub.myunfinishedbusiness.service;
 
 import com.mub.myunfinishedbusiness.dto.DailyCheckInResponse;
 import com.mub.myunfinishedbusiness.dto.DailyGoalDraftItem;
+import com.mub.myunfinishedbusiness.dto.EvaluationJobResponse;
 import com.mub.myunfinishedbusiness.dto.EveningReflectionRequest;
 import com.mub.myunfinishedbusiness.dto.MorningPlanRequest;
 import com.mub.myunfinishedbusiness.entity.DailyCheckIn;
 import com.mub.myunfinishedbusiness.entity.DailyCheckInStatus;
 import com.mub.myunfinishedbusiness.entity.DailyGoal;
+import com.mub.myunfinishedbusiness.entity.EvaluationJob;
 import com.mub.myunfinishedbusiness.entity.User;
+import com.mub.myunfinishedbusiness.job.EvaluationJobService;
 import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
+import com.mub.myunfinishedbusiness.repository.UserIndexStateRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +52,8 @@ public class DailyCheckInService {
 
     private final DailyCheckInRepository checkInRepository;
     private final UserRepository userRepository;
+    private final UserIndexStateRepository userIndexStateRepository;
+    private final EvaluationJobService evaluationJobService;
     private final Clock clock;
 
     @Value("${app.default-timezone:UTC}")
@@ -60,7 +66,11 @@ public class DailyCheckInService {
         LocalDate localDate = serverLocalDate(zoneId);
 
         return checkInRepository.findByUserAndLocalDate(user, localDate)
-            .map(ci -> DailyCheckInResponse.from(ci, zoneId))
+            .map(ci -> DailyCheckInResponse.from(
+                ci,
+                zoneId,
+                evaluationJobService.findResponseForCheckIn(ci.getId())
+            ))
             .orElseGet(() -> DailyCheckInResponse.emptyDraft(localDate, zoneId));
     }
 
@@ -68,8 +78,11 @@ public class DailyCheckInService {
     public List<DailyCheckInResponse> getHistory() {
         User user = currentUserReadOnly();
         String zoneId = resolveZoneId(user);
-        return checkInRepository.findByUserOrderByLocalDateDesc(user).stream()
-            .map(ci -> DailyCheckInResponse.from(ci, zoneId))
+        List<DailyCheckIn> checkIns = checkInRepository.findByUserOrderByLocalDateDesc(user);
+        List<UUID> checkInIds = checkIns.stream().map(DailyCheckIn::getId).toList();
+        Map<UUID, EvaluationJobResponse> jobsByCheckIn = evaluationJobService.findResponsesByCheckInIds(checkInIds);
+        return checkIns.stream()
+            .map(ci -> DailyCheckInResponse.from(ci, zoneId, jobsByCheckIn.get(ci.getId())))
             .toList();
     }
 
@@ -79,7 +92,8 @@ public class DailyCheckInService {
         String zoneId = resolveZoneId(user);
         DailyCheckIn checkIn = checkInRepository.findWithGoalsByIdAndUser(id, user)
             .orElseThrow(() -> new EntityNotFoundException("Check-in not found: " + id));
-        return DailyCheckInResponse.from(checkIn, zoneId);
+        EvaluationJobResponse job = evaluationJobService.findResponseForCheckIn(checkIn.getId());
+        return DailyCheckInResponse.from(checkIn, zoneId, job);
     }
 
     @Transactional
@@ -218,7 +232,8 @@ public class DailyCheckInService {
         checkIn.setUpdatedAt(now);
 
         DailyCheckIn saved = checkInRepository.saveAndFlush(checkIn);
-        return DailyCheckInResponse.from(saved, zoneId);
+        EvaluationJob job = evaluationJobService.enqueueForSubmittedCheckIn(user, saved, now);
+        return DailyCheckInResponse.from(saved, zoneId, EvaluationJobResponse.from(job));
     }
 
     @Transactional
@@ -226,6 +241,10 @@ public class DailyCheckInService {
         User user = currentUserForUpdate();
         String zoneId = resolveZoneId(user);
         LocalDateTime now = utcNow();
+
+        // Consistent lock order with worker completion: user_index_state -> evaluation_job -> daily_checkins
+        userIndexStateRepository.findByUserIdForUpdate(user.getId());
+        evaluationJobService.cancelForAbandonedCheckIn(user.getId(), checkInId, now);
 
         DailyCheckIn checkIn = checkInRepository.findByIdAndUserForUpdate(checkInId, user)
             .orElseThrow(() -> new EntityNotFoundException("Check-in not found: " + checkInId));
@@ -240,7 +259,8 @@ public class DailyCheckInService {
         checkIn.setStatus(DailyCheckInStatus.ABANDONED);
         checkIn.setUpdatedAt(now);
         DailyCheckIn saved = checkInRepository.saveAndFlush(checkIn);
-        return DailyCheckInResponse.from(saved, zoneId);
+        EvaluationJobResponse job = evaluationJobService.findResponseForCheckIn(saved.getId());
+        return DailyCheckInResponse.from(saved, zoneId, job);
     }
 
     private void reconcileDraftGoals(

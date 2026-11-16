@@ -138,10 +138,25 @@ export default function DashboardPage() {
         hint: 'Abandoned without modifying the index.',
       }
     }
+    const jobStatus = todayCheckIn.evaluationJob?.status
+    if (jobStatus === 'FAILED') {
+      return {
+        badge: `Evaluation Failed · ${todayCheckIn.localDate}`,
+        buttonLabel: 'Review & Retry',
+        hint: todayCheckIn.evaluationJob?.errorMessage || 'Evaluation could not finish. Open to retry without losing your entry.',
+      }
+    }
+    if (jobStatus === 'PROCESSING') {
+      return {
+        badge: `Evaluating · ${todayCheckIn.localDate}`,
+        buttonLabel: 'Evaluating Reflection...',
+        hint: 'Evaluation in progress. Your index updates only after ledger commit.',
+      }
+    }
     return {
-      badge: `Pending Evaluation · ${todayCheckIn.localDate}`,
+      badge: `Queued · ${todayCheckIn.localDate}`,
       buttonLabel: "View Today's Snapshot",
-      hint: 'Snapshot locked. Awaiting automated evaluation.',
+      hint: 'Queued for evaluation. Your index remains unchanged until ledger commit.',
     }
   })()
 

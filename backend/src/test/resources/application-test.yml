@@ -36,3 +36,11 @@ app:
       base-url: https://generativelanguage.googleapis.com
       connect-timeout-ms: 1000
       request-timeout-ms: 2000
+  evaluation:
+    worker-enabled: false
+    poll-interval-ms: 3000
+    batch-size: 5
+    lease-seconds: 15
+    max-attempts: 5
+    base-backoff-seconds: 2
+    max-backoff-seconds: 60

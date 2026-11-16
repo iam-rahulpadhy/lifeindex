@@ -154,7 +154,7 @@ class Phase3PostgresIntegrationTests {
                       "tags": "pg-test"
                     }
                     """.formatted(completedArray, journal)))
-            .andExpect(status().isOk())
+            .andExpect(status().isAccepted())
             .andReturn();
 
         return UUID.fromString(objectMapper.readTree(submitRes.getResponse().getContentAsString()).get("id").asText());
@@ -374,7 +374,7 @@ class Phase3PostgresIntegrationTests {
                 .header("Authorization", "Bearer " + alice.token())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"completedGoalIds\":[],\"journalText\":\"Day 2 unblocked\",\"restOrContext\":false}"))
-            .andExpect(status().isOk())
+            .andExpect(status().isAccepted())
             .andExpect(jsonPath("$.status").value("PENDING_EVALUATION"));
 
         // Bob remains completely isolated at 100.00 with 0 events
