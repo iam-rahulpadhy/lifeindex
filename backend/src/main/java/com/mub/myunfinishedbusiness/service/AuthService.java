@@ -9,10 +9,12 @@ import com.mub.myunfinishedbusiness.dto.ForgotPasswordRequest;
 import com.mub.myunfinishedbusiness.dto.ResetPasswordRequest;
 import com.mub.myunfinishedbusiness.dto.UpdateProfileRequest;
 import com.mub.myunfinishedbusiness.entity.DailyCheckInStatus;
+import com.mub.myunfinishedbusiness.entity.Milestone;
 import com.mub.myunfinishedbusiness.entity.PasswordResetToken;
 import com.mub.myunfinishedbusiness.entity.User;
 import com.mub.myunfinishedbusiness.entity.UserIndexState;
 import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
+import com.mub.myunfinishedbusiness.repository.MilestoneRepository;
 import com.mub.myunfinishedbusiness.repository.PasswordResetTokenRepository;
 import com.mub.myunfinishedbusiness.repository.UserIndexStateRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
@@ -59,6 +61,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final UserIndexStateRepository userIndexStateRepository;
     private final DailyCheckInRepository dailyCheckInRepository;
+    private final MilestoneRepository milestoneRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final AuthenticationManager authenticationManager;
@@ -260,7 +263,12 @@ public class AuthService {
                         "Cannot change to a timezone whose local date precedes an already committed check-in."
                     );
                 }
+                userIndexStateRepository.findByUserIdForUpdate(user.getId());
                 user.setTimezone(validatedTz);
+                for (Milestone unsettled : milestoneRepository.findByUserAndSettledAtIsNull(user)) {
+                    unsettled.setDueAtUtc(MilestoneService.computeDueAtUtc(unsettled.getTargetDate(), validatedTz));
+                    milestoneRepository.save(unsettled);
+                }
             }
         }
 
@@ -272,6 +280,10 @@ public class AuthService {
                 user.setAiOptInAt(null);
             }
             user.setAiAnalysisOptIn(optedIn);
+        }
+
+        if (request.getMilestonePenaltyOptIn() != null) {
+            user.setMilestonePenaltyOptIn(request.getMilestonePenaltyOptIn());
         }
 
         userRepository.save(user);
@@ -348,6 +360,7 @@ public class AuthService {
             .timezone(user.getTimezone())
             .aiAnalysisOptIn(user.isAiAnalysisOptIn())
             .aiOptInAt(user.getAiOptInAt() != null ? user.getAiOptInAt().toString() : null)
+            .milestonePenaltyOptIn(user.isMilestonePenaltyOptIn())
             .role(user.getRole().name())
             .build();
     }

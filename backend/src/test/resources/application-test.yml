@@ -44,3 +44,9 @@ app:
     max-attempts: 5
     base-backoff-seconds: 2
     max-backoff-seconds: 60
+  milestone:
+    scheduler-enabled: false
+    poll-interval-ms: 60000
+    batch-size: 20
+    completed-bonus-percent: 2.0000
+    missed-penalty-percent: -1.0000

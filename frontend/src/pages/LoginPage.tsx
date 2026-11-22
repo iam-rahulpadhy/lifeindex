@@ -72,7 +72,7 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const res = await authApi.login({ username, password })
-      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || 'UTC', Boolean(res.aiAnalysisOptIn))
+      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || 'UTC', Boolean(res.aiAnalysisOptIn), Boolean(res.milestonePenaltyOptIn))
       navigate('/')
     } catch {
       setError('Invalid credentials. Check your username and password.')
@@ -97,7 +97,7 @@ export default function LoginPage() {
     try {
       const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
       const res = await authApi.register({ username, email, password, displayName, timezone: detectedTimezone })
-      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || detectedTimezone, Boolean(res.aiAnalysisOptIn))
+      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || detectedTimezone, Boolean(res.aiAnalysisOptIn), Boolean(res.milestonePenaltyOptIn))
       navigate('/')
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })

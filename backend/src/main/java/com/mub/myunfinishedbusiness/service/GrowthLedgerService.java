@@ -11,10 +11,12 @@ import com.mub.myunfinishedbusiness.entity.DailyCheckInStatus;
 import com.mub.myunfinishedbusiness.entity.DailyGoal;
 import com.mub.myunfinishedbusiness.entity.GrowthEvent;
 import com.mub.myunfinishedbusiness.entity.GrowthEventType;
+import com.mub.myunfinishedbusiness.entity.Milestone;
 import com.mub.myunfinishedbusiness.entity.User;
 import com.mub.myunfinishedbusiness.entity.UserIndexState;
 import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
 import com.mub.myunfinishedbusiness.repository.GrowthEventRepository;
+import com.mub.myunfinishedbusiness.repository.MilestoneRepository;
 import com.mub.myunfinishedbusiness.repository.UserIndexStateRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
 import com.mub.myunfinishedbusiness.scoring.GoalSnapshot;
@@ -65,6 +67,7 @@ public class GrowthLedgerService {
     private final GrowthEventRepository growthEventRepository;
     private final UserIndexStateRepository stateRepository;
     private final DailyCheckInRepository checkInRepository;
+    private final MilestoneRepository milestoneRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -172,6 +175,12 @@ public class GrowthLedgerService {
         String idempotencyKey = milestoneIdempotencyKey(milestoneId, eventType);
         Optional<GrowthEvent> existing = growthEventRepository.findByUserAndIdempotencyKey(user, idempotencyKey);
         if (existing.isPresent()) {
+            if (existing.get().getEventType() != eventType) {
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Milestone already has a conflicting applied ledger event."
+                );
+            }
             return existing.get();
         }
 
@@ -211,8 +220,27 @@ public class GrowthLedgerService {
     @Transactional(readOnly = true)
     public List<GrowthEventResponse> getCurrentUserEvents() {
         User user = currentUser();
-        return growthEventRepository.findByUserOrderBySequenceNumberAsc(user).stream()
-            .map(e -> GrowthEventResponse.from(e, deserializeExtractionNullable(e.getExtractionJson())))
+        List<GrowthEvent> events = growthEventRepository.findByUserOrderBySequenceNumberAsc(user);
+        List<UUID> milestoneIds = events.stream()
+            .filter(e -> e.getEventType() == GrowthEventType.MILESTONE_COMPLETED
+                || e.getEventType() == GrowthEventType.MILESTONE_MISSED)
+            .map(GrowthEvent::getSourceId)
+            .distinct()
+            .toList();
+        Map<UUID, String> milestoneTitles = new LinkedHashMap<>();
+        if (!milestoneIds.isEmpty()) {
+            for (Milestone m : milestoneRepository.findAllById(milestoneIds)) {
+                milestoneTitles.put(m.getId(), m.getTitle());
+            }
+        }
+        return events.stream()
+            .map(e -> {
+                String sourceTitle = (e.getEventType() == GrowthEventType.MILESTONE_COMPLETED
+                    || e.getEventType() == GrowthEventType.MILESTONE_MISSED)
+                    ? milestoneTitles.get(e.getSourceId())
+                    : null;
+                return GrowthEventResponse.from(e, deserializeExtractionNullable(e.getExtractionJson()), sourceTitle);
+            })
             .toList();
     }
 
@@ -529,7 +557,7 @@ public class GrowthLedgerService {
     }
 
     public static String milestoneIdempotencyKey(UUID milestoneId, GrowthEventType eventType) {
-        return eventType.name() + ":" + milestoneId;
+        return "MILESTONE:" + milestoneId;
     }
 
     private static BigDecimal effectiveInitialIndex(User user) {

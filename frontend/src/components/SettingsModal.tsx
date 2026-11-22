@@ -32,7 +32,7 @@ const COMMON_TIMEZONES = [
 
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const queryClient = useQueryClient()
-  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, updateProfile } = useAuthStore()
+  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, milestonePenaltyOptIn, updateProfile } = useAuthStore()
   const { data: features } = useAuthFeatures()
 
   const [editName, setEditName] = useState(displayName || '')
@@ -44,6 +44,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   )
   const [editTimezone, setEditTimezone] = useState(timezone || 'UTC')
   const [editAiOptIn, setEditAiOptIn] = useState(Boolean(aiAnalysisOptIn))
+  const [editMilestonePenaltyOptIn, setEditMilestonePenaltyOptIn] = useState(Boolean(milestonePenaltyOptIn))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
@@ -59,11 +60,12 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setDisciplines(customDisciplines ? customDisciplines.split(',').join('\n') : '')
       setEditTimezone(timezone || 'UTC')
       setEditAiOptIn(Boolean(aiAnalysisOptIn))
+      setEditMilestonePenaltyOptIn(Boolean(milestonePenaltyOptIn))
       setAvatarFile(null)
       setAvatarPreview(null)
       setError(null)
     }
-  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn])
+  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, milestonePenaltyOptIn])
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -100,6 +102,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         customDisciplines: formattedDisciplines,
         timezone: editTimezone.trim() || 'UTC',
         aiAnalysisOptIn: editAiOptIn,
+        milestonePenaltyOptIn: editMilestonePenaltyOptIn,
       })
 
       updateProfile({
@@ -110,6 +113,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         customDisciplines: res.customDisciplines || null,
         timezone: res.timezone || 'UTC',
         aiAnalysisOptIn: Boolean(res.aiAnalysisOptIn),
+        milestonePenaltyOptIn: Boolean(res.milestonePenaltyOptIn),
       })
 
       if (avatarFile) {
@@ -323,6 +327,26 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   label="Opt in to external AI journal analysis"
                   value={editAiOptIn}
                   onChange={setEditAiOptIn}
+                />
+              </div>
+
+              <div className="border-t border-bg-border pt-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-text-secondary">
+                    Milestone Deadline Policy
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-bg-border text-text-muted">
+                    +2% / -1%
+                  </span>
+                </div>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Milestones completed on time earn a one-time +2% adjustment after target date ends. Excused or cancelled milestones never penalize your index.
+                </p>
+                <BooleanToggle
+                  id="milestone-penalty-opt-in-toggle"
+                  label="Apply -1% adjustment if an unexcused milestone misses its deadline"
+                  value={editMilestonePenaltyOptIn}
+                  onChange={setEditMilestonePenaltyOptIn}
                 />
               </div>
 

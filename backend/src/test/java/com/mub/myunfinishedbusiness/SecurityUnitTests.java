@@ -6,6 +6,7 @@ import com.mub.myunfinishedbusiness.dto.ResetPasswordRequest;
 import com.mub.myunfinishedbusiness.entity.PasswordResetToken;
 import com.mub.myunfinishedbusiness.entity.User;
 import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
+import com.mub.myunfinishedbusiness.repository.MilestoneRepository;
 import com.mub.myunfinishedbusiness.repository.PasswordResetTokenRepository;
 import com.mub.myunfinishedbusiness.repository.UserIndexStateRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
@@ -86,6 +87,7 @@ class SecurityUnitTests {
         UserRepository userRepo = mock(UserRepository.class);
         UserIndexStateRepository stateRepo = mock(UserIndexStateRepository.class);
         DailyCheckInRepository checkInRepo = mock(DailyCheckInRepository.class);
+        MilestoneRepository milestoneRepo = mock(MilestoneRepository.class);
         PasswordResetTokenRepository tokenRepo = mock(PasswordResetTokenRepository.class);
         JavaMailSender mailSender = mock(JavaMailSender.class);
         AuthenticationManager authManager = mock(AuthenticationManager.class);
@@ -110,6 +112,7 @@ class SecurityUnitTests {
             userRepo,
             stateRepo,
             checkInRepo,
+            milestoneRepo,
             new BCryptPasswordEncoder(),
             jwtProvider,
             authManager,

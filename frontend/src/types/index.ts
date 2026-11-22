@@ -111,6 +111,7 @@ export interface AuthResponse {
   timezone?: string
   aiAnalysisOptIn?: boolean
   aiOptInAt?: string | null
+  milestonePenaltyOptIn?: boolean
   role: string
 }
 
@@ -157,6 +158,7 @@ export interface GrowthEvent {
   newPrice: number
   summaryPoints: string[]
   evidenceExplanation?: string
+  sourceTitle?: string | null
 }
 
 export interface ChartDataPoint {

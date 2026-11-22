@@ -11,6 +11,7 @@ interface AuthState {
   customDisciplines: string | null
   timezone: string | null
   aiAnalysisOptIn: boolean
+  milestonePenaltyOptIn: boolean
   role: string | null
   setAuth: (
     token: string,
@@ -22,7 +23,8 @@ interface AuthState {
     customDisciplines: string | null,
     role: string,
     timezone?: string | null,
-    aiAnalysisOptIn?: boolean
+    aiAnalysisOptIn?: boolean,
+    milestonePenaltyOptIn?: boolean
   ) => void
   updateProfile: (data: {
     displayName?: string | null
@@ -32,6 +34,7 @@ interface AuthState {
     customDisciplines?: string | null
     timezone?: string | null
     aiAnalysisOptIn?: boolean
+    milestonePenaltyOptIn?: boolean
   }) => void
   clearAuth: () => void
 }
@@ -48,6 +51,7 @@ export const useAuthStore = create<AuthState>()(
       customDisciplines: null,
       timezone: 'UTC',
       aiAnalysisOptIn: false,
+      milestonePenaltyOptIn: false,
       role: null,
       setAuth: (
         token,
@@ -59,7 +63,8 @@ export const useAuthStore = create<AuthState>()(
         customDisciplines,
         role,
         timezone = 'UTC',
-        aiAnalysisOptIn = false
+        aiAnalysisOptIn = false,
+        milestonePenaltyOptIn = false
       ) =>
         set({
           token,
@@ -72,6 +77,7 @@ export const useAuthStore = create<AuthState>()(
           role,
           timezone,
           aiAnalysisOptIn,
+          milestonePenaltyOptIn,
         }),
       updateProfile: (data) => set((state) => ({ ...state, ...data })),
       clearAuth: () =>
@@ -85,6 +91,7 @@ export const useAuthStore = create<AuthState>()(
           customDisciplines: null,
           timezone: 'UTC',
           aiAnalysisOptIn: false,
+          milestonePenaltyOptIn: false,
           role: null,
         }),
     }),

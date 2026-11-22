@@ -87,3 +87,10 @@ app:
     max-attempts: ${EVALUATION_MAX_ATTEMPTS:5}
     base-backoff-seconds: ${EVALUATION_BASE_BACKOFF_SECONDS:5}
     max-backoff-seconds: ${EVALUATION_MAX_BACKOFF_SECONDS:300}
+
+  milestone:
+    scheduler-enabled: ${MILESTONE_SCHEDULER_ENABLED:true}
+    poll-interval-ms: ${MILESTONE_POLL_INTERVAL_MS:60000}
+    batch-size: ${MILESTONE_BATCH_SIZE:20}
+    completed-bonus-percent: ${MILESTONE_COMPLETED_BONUS_PERCENT:2.0000}
+    missed-penalty-percent: ${MILESTONE_MISSED_PENALTY_PERCENT:-1.0000}

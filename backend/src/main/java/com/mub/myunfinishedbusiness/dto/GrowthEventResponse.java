@@ -33,33 +33,40 @@ public record GrowthEventResponse(
     BigDecimal priceDelta,
     BigDecimal newPrice,
     List<String> summaryPoints,
-    String evidenceExplanation
-) {
-    public static GrowthEventResponse from(GrowthEvent event, ValidatedJournalExtraction extraction) {
-        return new GrowthEventResponse(
-            event.getId(),
-            event.getSequenceNumber(),
-            event.getEventType(),
-            event.getSourceId(),
-            event.getEffectiveDate(),
-            event.getAppliedAt(),
-            event.getScoringVersion(),
-            event.getProgressAssessment(),
-            event.isRestOrContext(),
-            event.isAmbiguousOrInsufficient(),
-            event.getGoalsTotal(),
-            event.getGoalsCompleted(),
-            event.getBaseline(),
-            event.getProgressComponent(),
-            event.getBaselineComponent(),
-            event.getGoalComponent(),
-            event.getMilestoneComponent(),
-            event.getAppliedPercent(),
-            event.getOldPrice(),
-            event.getPriceDelta(),
-            event.getNewPrice(),
-            extraction != null ? extraction.summaryPoints() : List.of(),
-            extraction != null ? extraction.evidenceExplanation() : null
-        );
-    }
+    String evidenceExplanation,
+    String sourceTitle) {
+  public static GrowthEventResponse from(GrowthEvent event, ValidatedJournalExtraction extraction) {
+    return from(event, extraction, null);
+  }
+
+  public static GrowthEventResponse from(
+      GrowthEvent event,
+      ValidatedJournalExtraction extraction,
+      String sourceTitle) {
+    return new GrowthEventResponse(
+        event.getId(),
+        event.getSequenceNumber(),
+        event.getEventType(),
+        event.getSourceId(),
+        event.getEffectiveDate(),
+        event.getAppliedAt(),
+        event.getScoringVersion(),
+        event.getProgressAssessment(),
+        event.isRestOrContext(),
+        event.isAmbiguousOrInsufficient(),
+        event.getGoalsTotal(),
+        event.getGoalsCompleted(),
+        event.getBaseline(),
+        event.getProgressComponent(),
+        event.getBaselineComponent(),
+        event.getGoalComponent(),
+        event.getMilestoneComponent(),
+        event.getAppliedPercent(),
+        event.getOldPrice(),
+        event.getPriceDelta(),
+        event.getNewPrice(),
+        extraction != null ? extraction.summaryPoints() : List.of(),
+        extraction != null ? extraction.evidenceExplanation() : null,
+        sourceTitle);
+  }
 }

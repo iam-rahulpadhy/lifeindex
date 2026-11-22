@@ -4,9 +4,10 @@ import { Plus, Search, SortDesc } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import LedgerCard from '../components/LedgerCard'
 import CheckInCard from '../components/CheckInCard'
+import GrowthEventCard from '../components/GrowthEventCard'
 import LogEntryPanel from '../components/LogEntryPanel'
-import { useCheckIns, useLedger } from '../hooks/useData'
-import type { DailyCheckIn } from '../types'
+import { useCheckIns, useGrowthEvents, useLedger } from '../hooks/useData'
+import type { DailyCheckIn, GrowthEvent } from '../types'
 
 const pageVariants = {
   initial: { opacity: 0, y: 8 },
@@ -23,6 +24,7 @@ export default function LedgerPage() {
 
   const { data: entries, isLoading: ledgerLoading } = useLedger()
   const { data: checkIns, isLoading: checkInsLoading } = useCheckIns()
+  const { data: growthEvents } = useGrowthEvents()
 
   const openTodayPanel = () => {
     setSelectedCheckIn(null)
@@ -50,26 +52,81 @@ export default function LedgerPage() {
     return Array.from(allTags)
   }, [entries, checkIns])
 
-  const filteredCheckIns = useMemo(() => {
+  const { dailyEventByCheckInId, milestoneEventsByDate, timelineItems } = useMemo(() => {
+    const byCheckIn = new Map<string, GrowthEvent>()
+    const milestonesByDate = new Map<string, GrowthEvent[]>()
+    const milestoneEvents: GrowthEvent[] = []
+
+    for (const ev of growthEvents ?? []) {
+      if (ev.eventType === 'DAILY_EVALUATION') {
+        byCheckIn.set(ev.sourceId, ev)
+      } else {
+        milestoneEvents.push(ev)
+        const existing = milestonesByDate.get(ev.effectiveDate) ?? []
+        existing.push(ev)
+        milestonesByDate.set(ev.effectiveDate, existing)
+      }
+    }
+
     const q = search.trim().toLowerCase()
-    return (checkIns ?? [])
-      .filter((c) => {
-        const goalText = c.goals.map((g) => g.description.toLowerCase()).join(' ')
-        const matchesSearch =
-          q === '' ||
-          c.localDate.includes(q) ||
-          c.journalText?.toLowerCase().includes(q) ||
-          goalText.includes(q)
-        const matchesTag =
-          !selectedTag ||
-          (c.tags && c.tags.split(',').map((t) => t.trim()).includes(selectedTag))
-        return matchesSearch && matchesTag
-      })
-      .sort((a, b) => {
-        const cmp = a.localDate.localeCompare(b.localDate)
-        return sortDesc ? -cmp : cmp
-      })
-  }, [checkIns, search, sortDesc, selectedTag])
+    const matchedCheckIns = (checkIns ?? []).filter((c) => {
+      const goalText = c.goals.map((g) => g.description.toLowerCase()).join(' ')
+      const evSummary = byCheckIn.get(c.id ?? '')?.summaryPoints.join(' ').toLowerCase() ?? ''
+      const matchesSearch =
+        q === '' ||
+        c.localDate.includes(q) ||
+        c.journalText?.toLowerCase().includes(q) ||
+        goalText.includes(q) ||
+        evSummary.includes(q)
+      const matchesTag =
+        !selectedTag ||
+        (c.tags && c.tags.split(',').map((t) => t.trim()).includes(selectedTag))
+      return matchesSearch && matchesTag
+    })
+
+    const matchedMilestoneEvents = selectedTag
+      ? []
+      : milestoneEvents.filter((ev) => {
+          if (q === '') return true
+          return (
+            ev.effectiveDate.includes(q) ||
+            (ev.sourceTitle ?? '').toLowerCase().includes(q) ||
+            ev.eventType.toLowerCase().includes(q)
+          )
+        })
+
+    type TimelineItem =
+      | { kind: 'checkin'; date: string; seq: number; checkIn: DailyCheckIn }
+      | { kind: 'milestone'; date: string; seq: number; event: GrowthEvent }
+
+    const merged: TimelineItem[] = [
+      ...matchedCheckIns.map((checkIn) => ({
+        kind: 'checkin' as const,
+        date: checkIn.localDate,
+        seq: byCheckIn.get(checkIn.id ?? '')?.sequenceNumber ?? Number.MAX_SAFE_INTEGER,
+        checkIn,
+      })),
+      ...matchedMilestoneEvents.map((event) => ({
+        kind: 'milestone' as const,
+        date: event.effectiveDate,
+        seq: event.sequenceNumber,
+        event,
+      })),
+    ]
+
+    merged.sort((a, b) => {
+      const cmp = a.date.localeCompare(b.date)
+      const dir = sortDesc ? -cmp : cmp
+      if (dir !== 0) return dir
+      return sortDesc ? b.seq - a.seq : a.seq - b.seq
+    })
+
+    return {
+      dailyEventByCheckInId: byCheckIn,
+      milestoneEventsByDate: milestonesByDate,
+      timelineItems: merged,
+    }
+  }, [checkIns, growthEvents, search, sortDesc, selectedTag])
 
   const filteredLedger = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -87,8 +144,9 @@ export default function LedgerPage() {
   }, [entries, search, sortDesc, selectedTag])
 
   const isLoading = ledgerLoading || checkInsLoading
-  const totalCount = (checkIns?.length ?? 0) + (entries?.length ?? 0)
-  const filteredEmpty = filteredCheckIns.length === 0 && filteredLedger.length === 0
+  const milestoneEventCount = (growthEvents ?? []).filter((e) => e.eventType !== 'DAILY_EVALUATION').length
+  const totalCount = (checkIns?.length ?? 0) + milestoneEventCount + (entries?.length ?? 0)
+  const filteredEmpty = timelineItems.length === 0 && filteredLedger.length === 0
 
   return (
     <motion.div
@@ -208,13 +266,19 @@ export default function LedgerPage() {
           ) : (
             <AnimatePresence mode="popLayout">
               <div className="space-y-3">
-                {filteredCheckIns.map((checkIn) => (
-                  <CheckInCard
-                    key={checkIn.id ?? checkIn.localDate}
-                    checkIn={checkIn}
-                    onOpen={openCheckIn}
-                  />
-                ))}
+                {timelineItems.map((item) =>
+                  item.kind === 'checkin' ? (
+                    <CheckInCard
+                      key={`ci-${item.checkIn.id ?? item.checkIn.localDate}`}
+                      checkIn={item.checkIn}
+                      growthEvent={item.checkIn.id ? dailyEventByCheckInId.get(item.checkIn.id) : undefined}
+                      milestoneEventsOnDate={milestoneEventsByDate.get(item.checkIn.localDate) ?? []}
+                      onOpen={openCheckIn}
+                    />
+                  ) : (
+                    <GrowthEventCard key={`ms-${item.event.id}`} event={item.event} />
+                  )
+                )}
                 {filteredLedger.map((entry) => (
                   <LedgerCard key={entry.id} entry={entry} />
                 ))}

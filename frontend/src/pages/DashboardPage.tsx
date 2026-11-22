@@ -11,16 +11,18 @@ import ActiveMilestonesCard from '../components/ActiveMilestonesCard'
 import LogEntryPanel from '../components/LogEntryPanel'
 import LedgerCard from '../components/LedgerCard'
 import CheckInCard from '../components/CheckInCard'
+import GrowthEventCard from '../components/GrowthEventCard'
 import SettingsModal from '../components/SettingsModal'
 import {
   useStockSummary,
   useChartData,
+  useGrowthEvents,
   useLedger,
   useTodayCheckIn,
   useCheckIns,
 } from '../hooks/useData'
 import { useAuthStore } from '../store/authStore'
-import type { DailyCheckIn } from '../types'
+import type { DailyCheckIn, GrowthEvent } from '../types'
 
 const pageVariants = {
   initial: { opacity: 0, y: 8 },
@@ -38,6 +40,7 @@ export default function DashboardPage() {
   const { data: summary, isLoading: summaryLoading } = useStockSummary()
   const { data: chartPoints, isLoading: chartLoading } = useChartData(chartRange)
   const { data: ledgerEntries, isLoading: ledgerLoading } = useLedger()
+  const { data: growthEvents } = useGrowthEvents()
   const { data: todayCheckIn, isLoading: todayLoading } = useTodayCheckIn()
   const { data: checkInHistory, isLoading: checkInsLoading } = useCheckIns()
 
@@ -68,6 +71,7 @@ export default function DashboardPage() {
           customDisciplines: profile.customDisciplines || null,
           timezone: profile.timezone || 'UTC',
           aiAnalysisOptIn: Boolean(profile.aiAnalysisOptIn),
+          milestonePenaltyOptIn: Boolean(profile.milestonePenaltyOptIn),
         })
       })
       .catch(() => {
@@ -91,8 +95,52 @@ export default function DashboardPage() {
     setSelectedCheckIn(null)
   }
 
-  // Recent entries for the dashboard feed (check-ins first, plus any legacy finalized ledger entries)
-  const recentCheckIns = useMemo(() => (checkInHistory ?? []).slice(0, 5), [checkInHistory])
+  const { dailyEventByCheckInId, milestoneEventsByDate, recentFeedItems } = useMemo(() => {
+    const byCheckIn = new Map<string, GrowthEvent>()
+    const milestonesByDate = new Map<string, GrowthEvent[]>()
+    const milestoneEvents: GrowthEvent[] = []
+
+    for (const ev of growthEvents ?? []) {
+      if (ev.eventType === 'DAILY_EVALUATION') {
+        byCheckIn.set(ev.sourceId, ev)
+      } else {
+        milestoneEvents.push(ev)
+        const existing = milestonesByDate.get(ev.effectiveDate) ?? []
+        existing.push(ev)
+        milestonesByDate.set(ev.effectiveDate, existing)
+      }
+    }
+
+    type FeedItem =
+      | { kind: 'checkin'; date: string; sortSeq: number; checkIn: DailyCheckIn }
+      | { kind: 'milestone'; date: string; sortSeq: number; event: GrowthEvent }
+
+    const items: FeedItem[] = [
+      ...(checkInHistory ?? []).map((checkIn) => ({
+        kind: 'checkin' as const,
+        date: checkIn.localDate,
+        sortSeq: byCheckIn.get(checkIn.id ?? '')?.sequenceNumber ?? Number.MAX_SAFE_INTEGER,
+        checkIn,
+      })),
+      ...milestoneEvents.map((event) => ({
+        kind: 'milestone' as const,
+        date: event.effectiveDate,
+        sortSeq: event.sequenceNumber,
+        event,
+      })),
+    ]
+
+    items.sort((a, b) => {
+      const dateCmp = b.date.localeCompare(a.date)
+      return dateCmp !== 0 ? dateCmp : b.sortSeq - a.sortSeq
+    })
+
+    return {
+      dailyEventByCheckInId: byCheckIn,
+      milestoneEventsByDate: milestonesByDate,
+      recentFeedItems: items.slice(0, 6),
+    }
+  }, [checkInHistory, growthEvents])
   const recentLedger = useMemo(() => (ledgerEntries ? [...ledgerEntries].reverse().slice(0, 3) : []), [ledgerEntries])
 
   const quickActionMeta = (() => {
@@ -285,17 +333,23 @@ export default function DashboardPage() {
                   <div className="space-y-3">
                     {[...Array(3)].map((_, i) => <div key={i} className="glass-card h-16 animate-pulse" />)}
                   </div>
-                ) : recentCheckIns.length === 0 && recentLedger.length === 0 ? (
+                ) : recentFeedItems.length === 0 && recentLedger.length === 0 ? (
                   <EmptyState onAdd={openTodayWorkflow} />
                 ) : (
                   <>
-                    {recentCheckIns.map((checkIn) => (
-                      <CheckInCard
-                        key={checkIn.id ?? checkIn.localDate}
-                        checkIn={checkIn}
-                        onOpen={openCheckInSnapshot}
-                      />
-                    ))}
+                    {recentFeedItems.map((item) =>
+                      item.kind === 'checkin' ? (
+                        <CheckInCard
+                          key={`ci-${item.checkIn.id ?? item.checkIn.localDate}`}
+                          checkIn={item.checkIn}
+                          growthEvent={item.checkIn.id ? dailyEventByCheckInId.get(item.checkIn.id) : undefined}
+                          milestoneEventsOnDate={milestoneEventsByDate.get(item.checkIn.localDate) ?? []}
+                          onOpen={openCheckInSnapshot}
+                        />
+                      ) : (
+                        <GrowthEventCard key={`ms-${item.event.id}`} event={item.event} />
+                      )
+                    )}
                     {recentLedger.map((entry) => (
                       <LedgerCard key={entry.id} entry={entry} />
                     ))}

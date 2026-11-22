@@ -48,6 +48,7 @@ export const authApi = {
     customDisciplines?: string
     timezone?: string
     aiAnalysisOptIn?: boolean
+    milestonePenaltyOptIn?: boolean
   }): Promise<AuthResponse> => {
     const res = await apiClient.put<AuthResponse>('/auth/profile', data)
     return res.data

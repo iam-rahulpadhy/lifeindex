@@ -20,5 +20,6 @@ public class AuthResponse {
     private String timezone;
     private boolean aiAnalysisOptIn;
     private String aiOptInAt;
+    private boolean milestonePenaltyOptIn;
     private String role;
 }
