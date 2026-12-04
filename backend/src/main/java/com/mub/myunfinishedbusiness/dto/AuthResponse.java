@@ -21,5 +21,6 @@ public class AuthResponse {
     private boolean aiAnalysisOptIn;
     private String aiOptInAt;
     private boolean milestonePenaltyOptIn;
+    private boolean demoAccount;
     private String role;
 }

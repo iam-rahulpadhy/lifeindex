@@ -50,3 +50,7 @@ app:
     batch-size: 20
     completed-bonus-percent: 2.0000
     missed-penalty-percent: -1.0000
+  demo:
+    enabled: true
+    max-sessions-per-ip: 50
+    retention-hours: 24

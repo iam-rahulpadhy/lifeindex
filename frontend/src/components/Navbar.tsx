@@ -1,9 +1,11 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { LayoutDashboard, BookOpen, LogOut, TrendingUp, Sun, Moon } from 'lucide-react'
+import { LayoutDashboard, BookOpen, LogOut, TrendingUp, Sun, Moon, RotateCcw } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../store/authStore'
 import { useThemeStore } from '../store/themeStore'
 import { useStockSummary } from '../hooks/useData'
+import { authApi } from '../api/auth'
 import apiClient from '../api/apiClient'
 import clsx from 'clsx'
 import { useState, useEffect } from 'react'
@@ -11,11 +13,14 @@ import { useState, useEffect } from 'react'
 export default function Navbar() {
   const location = useLocation()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const clearAuth = useAuthStore((s) => s.clearAuth)
   const username = useAuthStore((s) => s.username)
+  const demoAccount = useAuthStore((s) => s.demoAccount)
   const { theme, toggleTheme } = useThemeStore()
   const { data: summary } = useStockSummary()
   const [avatarKey, setAvatarKey] = useState(Date.now())
+  const [resettingDemo, setResettingDemo] = useState(false)
 
   useEffect(() => {
     const handleAvatarUpdate = () => setAvatarKey(Date.now())
@@ -28,6 +33,21 @@ export default function Navbar() {
   const handleLogout = () => {
     clearAuth()
     navigate('/login')
+  }
+
+  const handleResetDemo = async () => {
+    if (!demoAccount || resettingDemo) return
+    setResettingDemo(true)
+    try {
+      await authApi.resetDemo()
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['stock'] }),
+        queryClient.invalidateQueries({ queryKey: ['checkins'] }),
+        queryClient.invalidateQueries({ queryKey: ['milestones'] }),
+      ])
+    } finally {
+      setResettingDemo(false)
+    }
   }
 
   return (
@@ -103,9 +123,24 @@ export default function Navbar() {
               </span>
             </div>
             <span className="text-text-muted text-xs font-mono">
-              {username}
+              {demoAccount ? 'Synthetic Demo' : username}
             </span>
           </div>
+
+          {demoAccount && (
+            <motion.button
+              type="button"
+              onClick={handleResetDemo}
+              disabled={resettingDemo}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-bg-border bg-bg-surface text-[11px] font-mono text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors mr-1 disabled:opacity-50"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              title="Reset synthetic sandbox data"
+            >
+              <RotateCcw size={12} className={resettingDemo ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">{resettingDemo ? 'Resetting...' : 'Reset Demo'}</span>
+            </motion.button>
+          )}
 
           <motion.button
             onClick={toggleTheme}

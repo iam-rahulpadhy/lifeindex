@@ -47,6 +47,22 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    @PostMapping("/demo")
+    public ResponseEntity<AuthResponse> createDemoSandbox(
+        @RequestBody(required = false) Map<String, String> payload,
+        HttpServletRequest httpRequest
+    ) {
+        String timezone = payload != null ? payload.get("timezone") : null;
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(authService.createDemoSandbox(timezone, httpRequest.getRemoteAddr()));
+    }
+
+    @PostMapping("/demo/reset")
+    public ResponseEntity<AuthResponse> resetDemoSandbox(Authentication authentication) {
+        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+        return ResponseEntity.ok(authService.resetDemoSandbox(userDetails.getUsername()));
+    }
+
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, String>> forgotPassword(
         @Valid @RequestBody ForgotPasswordRequest request,

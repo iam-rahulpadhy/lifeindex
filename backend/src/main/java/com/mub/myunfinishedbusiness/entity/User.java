@@ -74,9 +74,13 @@ public class User {
   @Column(name = "ai_opt_in_at")
   private LocalDateTime aiOptInAt;
 
-    @Column(name = "milestone_penalty_opt_in", nullable = false)
-    @Builder.Default
-    private boolean milestonePenaltyOptIn = false;
+  @Column(name = "milestone_penalty_opt_in", nullable = false)
+  @Builder.Default
+  private boolean milestonePenaltyOptIn = false;
+
+  @Column(name = "is_demo", nullable = false)
+  @Builder.Default
+  private boolean demoAccount = false;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

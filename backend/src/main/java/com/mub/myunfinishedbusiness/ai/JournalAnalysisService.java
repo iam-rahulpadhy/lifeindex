@@ -32,6 +32,9 @@ public class JournalAnalysisService {
         }
 
         JournalAnalysisInput input = JournalAnalysisInput.fromCheckIn(checkIn);
+        if (user.isDemoAccount()) {
+            return syntheticAnalyzer.analyze(input);
+        }
         String mode = aiProperties.getMode() == null ? "synthetic" : aiProperties.getMode().trim().toLowerCase();
 
         return switch (mode) {

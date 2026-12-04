@@ -17,4 +17,6 @@ public interface UserIndexStateRepository extends JpaRepository<UserIndexState, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM UserIndexState s WHERE s.userId = :userId")
     Optional<UserIndexState> findByUserIdForUpdate(@Param("userId") UUID userId);
+
+    void deleteByUserId(UUID userId);
 }

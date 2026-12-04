@@ -1,5 +1,6 @@
 package com.mub.myunfinishedbusiness.controller;
 
+import com.mub.myunfinishedbusiness.dto.UserDataExportResponse;
 import com.mub.myunfinishedbusiness.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -25,5 +26,18 @@ public class UserController {
     @GetMapping("/{username}/avatar")
     public ResponseEntity<byte[]> getAvatar(@PathVariable String username) {
         return userService.getAvatar(username);
+    }
+
+    @GetMapping("/me/export")
+    public ResponseEntity<UserDataExportResponse> exportMyData(Authentication authentication) {
+        String username = ((UserDetails) authentication.getPrincipal()).getUsername();
+        return ResponseEntity.ok(userService.exportCurrentUserData(username));
+    }
+
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> deleteMyAccount(Authentication authentication) {
+        String username = ((UserDetails) authentication.getPrincipal()).getUsername();
+        userService.deleteCurrentUserAccount(username);
+        return ResponseEntity.noContent().build();
     }
 }

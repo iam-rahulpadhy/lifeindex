@@ -26,4 +26,6 @@ public interface GrowthEventRepository extends JpaRepository<GrowthEvent, UUID> 
     List<GrowthEvent> findByUserAndEventTypeOrderBySequenceNumberDesc(
         User user, GrowthEventType eventType, Pageable pageable
     );
+
+    void deleteByUser(User user);
 }

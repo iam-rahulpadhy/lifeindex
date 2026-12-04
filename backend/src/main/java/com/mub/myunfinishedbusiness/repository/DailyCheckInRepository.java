@@ -60,4 +60,6 @@ public interface DailyCheckInRepository extends JpaRepository<DailyCheckIn, UUID
         User user,
         DailyCheckInStatus status
     );
+
+    void deleteByUser(User user);
 }

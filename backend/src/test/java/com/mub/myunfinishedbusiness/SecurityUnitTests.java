@@ -13,7 +13,9 @@ import com.mub.myunfinishedbusiness.repository.UserRepository;
 import com.mub.myunfinishedbusiness.security.JwtTokenProvider;
 import com.mub.myunfinishedbusiness.security.SecurityConfig;
 import com.mub.myunfinishedbusiness.service.AuthService;
+import com.mub.myunfinishedbusiness.service.DemoSandboxService;
 import com.mub.myunfinishedbusiness.service.EmailService;
+import com.mub.myunfinishedbusiness.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -113,6 +115,8 @@ class SecurityUnitTests {
             stateRepo,
             checkInRepo,
             milestoneRepo,
+            mock(DemoSandboxService.class),
+            mock(UserService.class),
             new BCryptPasswordEncoder(),
             jwtProvider,
             authManager,

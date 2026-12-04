@@ -36,6 +36,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [passwordResetEnabled, setPasswordResetEnabled] = useState(false)
+  const [demoEnabled, setDemoEnabled] = useState(true)
 
   useEffect(() => {
     let cancelled = false
@@ -43,10 +44,14 @@ export default function LoginPage() {
       .then((features) => {
         if (!cancelled) {
           setPasswordResetEnabled(Boolean(features.passwordResetEnabled))
+          setDemoEnabled(features.demoEnabled ?? true)
         }
       })
       .catch(() => {
-        if (!cancelled) setPasswordResetEnabled(false)
+        if (!cancelled) {
+          setPasswordResetEnabled(false)
+          setDemoEnabled(true)
+        }
       })
     return () => { cancelled = true }
   }, [])
@@ -72,7 +77,7 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const res = await authApi.login({ username, password })
-      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || 'UTC', Boolean(res.aiAnalysisOptIn), Boolean(res.milestonePenaltyOptIn))
+      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || 'UTC', Boolean(res.aiAnalysisOptIn), Boolean(res.milestonePenaltyOptIn), Boolean(res.demoAccount))
       navigate('/')
     } catch {
       setError('Invalid credentials. Check your username and password.')
@@ -97,11 +102,42 @@ export default function LoginPage() {
     try {
       const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
       const res = await authApi.register({ username, email, password, displayName, timezone: detectedTimezone })
-      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || detectedTimezone, Boolean(res.aiAnalysisOptIn), Boolean(res.milestonePenaltyOptIn))
+      setAuth(res.token, res.username, res.displayName || null, res.bio || null, res.quotation || null, res.captureButtonName || null, res.customDisciplines || null, res.role, res.timezone || detectedTimezone, Boolean(res.aiAnalysisOptIn), Boolean(res.milestonePenaltyOptIn), Boolean(res.demoAccount))
       navigate('/')
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })
         ?.response?.data?.message ?? 'Registration failed. Username or email may already exist.'
+      setError(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleStartDemo = async () => {
+    setError(null)
+    setSuccess(null)
+    setLoading(true)
+    try {
+      const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+      const res = await authApi.startDemo(detectedTimezone)
+      setAuth(
+        res.token,
+        res.username,
+        res.displayName || null,
+        res.bio || null,
+        res.quotation || null,
+        res.captureButtonName || null,
+        res.customDisciplines || null,
+        res.role,
+        res.timezone || detectedTimezone,
+        false,
+        Boolean(res.milestonePenaltyOptIn),
+        Boolean(res.demoAccount)
+      )
+      navigate('/')
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message ?? 'Could not launch isolated demo session.'
       setError(msg)
     } finally {
       setLoading(false)
@@ -435,7 +471,7 @@ export default function LoginPage() {
             </motion.form>
           </AnimatePresence>
 
-          {/* Forgot Password link — login mode only when server mail reset is enabled */}
+          {/* Forgot Password link & Isolated Public Demo — login/register modes */}
           {mode === 'login' && (
             <motion.div
               className="mt-4 text-center"
@@ -457,6 +493,23 @@ export default function LoginPage() {
                 </p>
               )}
             </motion.div>
+          )}
+
+          {(mode === 'login' || mode === 'register') && demoEnabled && (
+            <div className="mt-5 pt-4 border-t border-bg-border/60 space-y-2 text-center">
+              <button
+                id="demo-sandbox-btn"
+                type="button"
+                disabled={loading}
+                onClick={handleStartDemo}
+                className="w-full py-2.5 px-3 rounded-lg border border-bg-border bg-bg-surface hover:bg-bg-hover text-xs font-mono font-semibold text-text-primary transition-colors disabled:opacity-50"
+              >
+                Try Isolated Synthetic Demo →
+              </button>
+              <p className="text-[10px] font-mono text-text-muted leading-relaxed">
+                Private per-session sandbox · Offline synthetic scoring · Zero external AI calls
+              </p>
+            </div>
           )}
 
           {/* Back to login — forgot/reset mode */}

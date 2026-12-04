@@ -112,6 +112,7 @@ export interface AuthResponse {
   aiAnalysisOptIn?: boolean
   aiOptInAt?: string | null
   milestonePenaltyOptIn?: boolean
+  demoAccount?: boolean
   role: string
 }
 

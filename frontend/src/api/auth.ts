@@ -9,6 +9,7 @@ export interface ResetPasswordRequest {
 
 export interface AuthFeatures {
   passwordResetEnabled: boolean
+  demoEnabled: boolean
   aiMode: string
   externalAiConfigured: boolean
   aiProviderLabel: string
@@ -27,6 +28,21 @@ export const authApi = {
   login: async (credentials: AuthRequest) => {
     const res = await apiClient.post<AuthResponse>('/auth/login', credentials)
     return res.data
+  },
+  startDemo: async (timezone?: string): Promise<AuthResponse> => {
+    const res = await apiClient.post<AuthResponse>('/auth/demo', timezone ? { timezone } : {})
+    return res.data
+  },
+  resetDemo: async (): Promise<AuthResponse> => {
+    const res = await apiClient.post<AuthResponse>('/auth/demo/reset')
+    return res.data
+  },
+  exportMyData: async (): Promise<Record<string, unknown>> => {
+    const res = await apiClient.get<Record<string, unknown>>('/users/me/export')
+    return res.data
+  },
+  deleteMyAccount: async (): Promise<void> => {
+    await apiClient.delete('/users/me')
   },
   register: async (data: AuthRequest & { email: string; displayName?: string; timezone?: string }) => {
     const res = await apiClient.post<AuthResponse>('/auth/register', data)

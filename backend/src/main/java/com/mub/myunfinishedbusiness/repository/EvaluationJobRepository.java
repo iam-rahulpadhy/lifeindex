@@ -19,6 +19,8 @@ public interface EvaluationJobRepository extends JpaRepository<EvaluationJob, UU
 
     Optional<EvaluationJob> findByIdAndUserId(UUID id, UUID userId);
 
+    void deleteByUserId(UUID userId);
+
     Optional<EvaluationJob> findByCheckInId(UUID checkInId);
 
     List<EvaluationJob> findByCheckInIdIn(Collection<UUID> checkInIds);

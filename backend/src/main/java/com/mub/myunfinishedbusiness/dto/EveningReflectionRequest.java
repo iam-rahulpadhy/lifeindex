@@ -14,6 +14,7 @@ import java.util.UUID;
 @NoArgsConstructor
 public class EveningReflectionRequest {
 
+    @Size(max = 20, message = "Too many goal selections")
     private List<UUID> completedGoalIds;
 
     @Size(max = 5000, message = "Journal reflection cannot exceed 5000 characters")

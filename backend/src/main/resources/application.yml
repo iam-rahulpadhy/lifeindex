@@ -94,3 +94,8 @@ app:
     batch-size: ${MILESTONE_BATCH_SIZE:20}
     completed-bonus-percent: ${MILESTONE_COMPLETED_BONUS_PERCENT:2.0000}
     missed-penalty-percent: ${MILESTONE_MISSED_PENALTY_PERCENT:-1.0000}
+
+  demo:
+    enabled: ${DEMO_ENABLED:true}
+    max-sessions-per-ip: ${DEMO_MAX_SESSIONS_PER_IP:10}
+    retention-hours: ${DEMO_RETENTION_HOURS:24}

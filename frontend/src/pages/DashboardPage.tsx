@@ -72,6 +72,7 @@ export default function DashboardPage() {
           timezone: profile.timezone || 'UTC',
           aiAnalysisOptIn: Boolean(profile.aiAnalysisOptIn),
           milestonePenaltyOptIn: Boolean(profile.milestonePenaltyOptIn),
+          demoAccount: Boolean(profile.demoAccount),
         })
       })
       .catch(() => {

@@ -57,4 +57,6 @@ public interface DailyLedgerRepository extends JpaRepository<DailyLedger, UUID> 
     Optional<java.math.BigDecimal> findAllTimeHigh(@Param("user") User user);
 
     long countByUser(User user);
+
+    void deleteByUser(User user);
 }

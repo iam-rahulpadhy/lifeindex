@@ -1,6 +1,15 @@
 package com.mub.myunfinishedbusiness.service;
 
+import com.mub.myunfinishedbusiness.ai.JournalAnalysisService;
+import com.mub.myunfinishedbusiness.dto.UserDataExportResponse;
 import com.mub.myunfinishedbusiness.entity.User;
+import com.mub.myunfinishedbusiness.repository.DailyCheckInRepository;
+import com.mub.myunfinishedbusiness.repository.DailyLedgerRepository;
+import com.mub.myunfinishedbusiness.repository.EvaluationJobRepository;
+import com.mub.myunfinishedbusiness.repository.GrowthEventRepository;
+import com.mub.myunfinishedbusiness.repository.MilestoneRepository;
+import com.mub.myunfinishedbusiness.repository.PasswordResetTokenRepository;
+import com.mub.myunfinishedbusiness.repository.UserIndexStateRepository;
 import com.mub.myunfinishedbusiness.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +22,9 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -28,7 +40,24 @@ public class UserService {
         "image/webp"
     );
 
+    private static final String PRIVACY_AND_RETENTION_NOTICE =
+        JournalAnalysisService.PRIVACY_NOTICE +
+        " All stored check-ins, goals, milestones, growth events, and profile settings belong exclusively " +
+        "to your account and are deleted immediately when you erase your account.";
+
     private final UserRepository userRepository;
+    private final UserIndexStateRepository userIndexStateRepository;
+    private final EvaluationJobRepository evaluationJobRepository;
+    private final MilestoneRepository milestoneRepository;
+    private final DailyCheckInRepository dailyCheckInRepository;
+    private final GrowthEventRepository growthEventRepository;
+    private final DailyLedgerRepository dailyLedgerRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final DailyCheckInService dailyCheckInService;
+    private final MilestoneService milestoneService;
+    private final GrowthLedgerService growthLedgerService;
+    private final LedgerService ledgerService;
+    private final Clock clock;
 
     @Transactional
     public void updateAvatar(String username, MultipartFile file) {
@@ -87,6 +116,78 @@ public class UserService {
             .header("X-Content-Type-Options", "nosniff")
             .header("Content-Security-Policy", "default-src 'none'; sandbox")
             .body(user.getAvatar());
+    }
+
+    @Transactional(readOnly = true)
+    public UserDataExportResponse exportCurrentUserData(String username) {
+        User user = userRepository.findByUsername(username)
+            .orElseThrow(() -> new EntityNotFoundException("User not found."));
+
+        UserDataExportResponse.ProfileExport profile = new UserDataExportResponse.ProfileExport(
+            user.getId(),
+            user.getUsername(),
+            user.getEmail(),
+            user.getDisplayName(),
+            user.getBio(),
+            user.getQuotation(),
+            user.getTimezone(),
+            user.getInitialIndex(),
+            user.isAiAnalysisOptIn(),
+            user.getAiOptInAt(),
+            user.isMilestonePenaltyOptIn(),
+            user.isDemoAccount(),
+            user.getCreatedAt()
+        );
+
+        return new UserDataExportResponse(
+            LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
+            profile,
+            growthLedgerService.getAuthoritativeSummary(),
+            dailyCheckInService.getHistory(),
+            milestoneService.getMilestonesByUsername(username),
+            growthLedgerService.getCurrentUserEvents(),
+            ledgerService.getAllEntries(),
+            PRIVACY_AND_RETENTION_NOTICE
+        );
+    }
+
+    /**
+     * Permanently deletes the authenticated user and all dependent records in foreign-key order.
+     */
+    @Transactional
+    public void deleteCurrentUserAccount(String username) {
+        User user = userRepository.findByUsername(username)
+            .orElseThrow(() -> new EntityNotFoundException("User not found."));
+        deleteUserCascade(user);
+    }
+
+    @Transactional
+    public void deleteUserCascade(User user) {
+        userIndexStateRepository.findByUserIdForUpdate(user.getId());
+
+        evaluationJobRepository.deleteByUserId(user.getId());
+        evaluationJobRepository.flush();
+
+        milestoneRepository.deleteByUser(user);
+        milestoneRepository.flush();
+
+        dailyCheckInRepository.deleteByUser(user);
+        dailyCheckInRepository.flush();
+
+        growthEventRepository.deleteByUser(user);
+        growthEventRepository.flush();
+
+        dailyLedgerRepository.deleteByUser(user);
+        dailyLedgerRepository.flush();
+
+        passwordResetTokenRepository.deleteByUser(user);
+        passwordResetTokenRepository.flush();
+
+        userIndexStateRepository.deleteByUserId(user.getId());
+        userIndexStateRepository.flush();
+
+        userRepository.delete(user);
+        userRepository.flush();
     }
 
     static String detectSafeRasterImageType(byte[] data) {

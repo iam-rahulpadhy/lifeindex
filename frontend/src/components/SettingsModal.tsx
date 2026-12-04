@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X } from 'lucide-react'
+import { X, Download, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../store/authStore'
 import apiClient from '../api/apiClient'
@@ -32,7 +33,8 @@ const COMMON_TIMEZONES = [
 
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const queryClient = useQueryClient()
-  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, milestonePenaltyOptIn, updateProfile } = useAuthStore()
+  const navigate = useNavigate()
+  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, milestonePenaltyOptIn, demoAccount, updateProfile, clearAuth } = useAuthStore()
   const { data: features } = useAuthFeatures()
 
   const [editName, setEditName] = useState(displayName || '')
@@ -46,6 +48,9 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const [editAiOptIn, setEditAiOptIn] = useState(Boolean(aiAnalysisOptIn))
   const [editMilestonePenaltyOptIn, setEditMilestonePenaltyOptIn] = useState(Boolean(milestonePenaltyOptIn))
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
@@ -63,6 +68,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setEditMilestonePenaltyOptIn(Boolean(milestonePenaltyOptIn))
       setAvatarFile(null)
       setAvatarPreview(null)
+      setConfirmDeleteAccount(false)
       setError(null)
     }
   }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, milestonePenaltyOptIn])
@@ -129,6 +135,45 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setError(msg)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleExportData = async () => {
+    setExporting(true)
+    setError(null)
+    try {
+      const payload = await authApi.exportMyData()
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `lifeindex-export-${new Date().toISOString().slice(0, 10)}.json`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('Failed to export account data.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const handleDeleteAccount = async () => {
+    if (!confirmDeleteAccount) {
+      setConfirmDeleteAccount(true)
+      setTimeout(() => setConfirmDeleteAccount(false), 4000)
+      return
+    }
+    setDeletingAccount(true)
+    setError(null)
+    try {
+      await authApi.deleteMyAccount()
+      clearAuth()
+      queryClient.clear()
+      onClose()
+      navigate('/login')
+    } catch {
+      setError('Failed to delete account.')
+      setDeletingAccount(false)
     }
   }
 
@@ -315,19 +360,23 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     AI Analysis &amp; Privacy
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-bg-border text-text-muted">
-                    {features?.aiProviderLabel || 'Synthetic Demo'}
+                    {demoAccount ? 'Synthetic Sandbox (Offline)' : (features?.aiProviderLabel || 'Synthetic Demo')}
                   </span>
                 </div>
                 <p className="text-xs text-text-muted leading-relaxed">
-                  {features?.aiPrivacyNotice ||
-                    'External AI analysis transmits only bounded daily reflection data when opted in; synthetic demo mode runs offline without external API calls.'}
+                  {demoAccount
+                    ? 'Synthetic sandbox sessions always run offline with deterministic evaluation and never invoke external AI providers.'
+                    : (features?.aiPrivacyNotice ||
+                        'External AI analysis transmits only bounded daily reflection data when opted in; synthetic demo mode runs offline without external API calls.')}
                 </p>
-                <BooleanToggle
-                  id="ai-opt-in-toggle"
-                  label="Opt in to external AI journal analysis"
-                  value={editAiOptIn}
-                  onChange={setEditAiOptIn}
-                />
+                {!demoAccount && (
+                  <BooleanToggle
+                    id="ai-opt-in-toggle"
+                    label="Opt in to external AI journal analysis"
+                    value={editAiOptIn}
+                    onChange={setEditAiOptIn}
+                  />
+                )}
               </div>
 
               <div className="border-t border-bg-border pt-4 space-y-2">
@@ -348,6 +397,45 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   value={editMilestonePenaltyOptIn}
                   onChange={setEditMilestonePenaltyOptIn}
                 />
+              </div>
+
+              <div className="border-t border-bg-border pt-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-text-secondary">
+                    Data Export &amp; Account Deletion
+                  </span>
+                </div>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Your journals, goals, and index history are scoped strictly to your account. Export everything as JSON or permanently delete your account and all data.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={exporting || saving || deletingAccount}
+                    onClick={handleExportData}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-bg-border text-xs font-mono font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-50"
+                  >
+                    <Download size={13} />
+                    {exporting ? 'Exporting...' : 'Export JSON'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingAccount || saving}
+                    onClick={handleDeleteAccount}
+                    className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-mono font-semibold transition-colors disabled:opacity-50 ${
+                      confirmDeleteAccount
+                        ? 'border-accent-bear bg-accent-bear/15 text-accent-bear'
+                        : 'border-accent-bear/30 text-accent-bear/80 hover:bg-accent-bear/10'
+                    }`}
+                  >
+                    <Trash2 size={13} />
+                    {deletingAccount
+                      ? 'Deleting...'
+                      : confirmDeleteAccount
+                      ? 'Confirm Erase?'
+                      : 'Delete Account'}
+                  </button>
+                </div>
               </div>
 
               {error && (
