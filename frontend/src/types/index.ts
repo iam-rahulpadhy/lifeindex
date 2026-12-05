@@ -20,6 +20,8 @@ export interface DailyGoal {
   position: number
   description: string
   completed: boolean
+  progressPercent: number
+  progressReported: boolean
 }
 
 export interface DailyCheckIn {
@@ -37,6 +39,7 @@ export interface DailyCheckIn {
   journalUpdatedAt: string | null
   submittedAt: string | null
   evaluationStateLabel: string
+  evaluationPreview?: EvaluationPreview | null
 }
 
 export interface DailyGoalDraftItem {
@@ -48,8 +51,23 @@ export interface MorningPlanRequest {
   goals: DailyGoalDraftItem[]
 }
 
+export interface EvaluationPreview {
+  revision: string
+  assessment: number
+  summary: string[]
+  explanation: string
+  provider: string
+  goalProgress: Record<string, number | null>
+}
+
+export interface ConfirmReflectionRequest {
+  checkInId: string
+  previewRevision: string
+  goalProgress: Record<string, number>
+}
+
 export interface EveningReflectionRequest {
-  completedGoalIds: string[]
+  goalProgress: Record<string, number | null>
   journalText: string
   restOrContext: boolean
   contextNote: string

@@ -1,4 +1,7 @@
-package com.lifeindex;
+package com.lifeindex.security;
+
+import com.lifeindex.repository.AccountRepository;
+import io.jsonwebtoken.JwtException;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -24,15 +27,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Configuration
-class Security {
+public class Security {
     private final SecretKey key;
-    private final Store store;
-    Security(@Value("${app.jwt-secret}") String secret, Store store) {
-        this.store = store;
+    private final AccountRepository accounts;
+    public Security(@Value("${app.jwt-secret}") String secret, AccountRepository accounts) {
+        this.accounts = accounts;
         if (secret.length() < 48 || secret.contains("replace_with")) throw new IllegalStateException("Generate JWT_SECRET with openssl rand -base64 48");
         key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
-    String token(UUID user) {
+    public String token(UUID user) {
         return Jwts.builder().subject(user.toString()).issuedAt(new Date())
             .expiration(new Date(System.currentTimeMillis() + 86400000)).signWith(key).compact();
     }
@@ -59,9 +62,9 @@ class Security {
                         try {
                             String id = Jwts.parser().verifyWith(key).build().parseSignedClaims(header.substring(7)).getPayload().getSubject();
                             UUID user = UUID.fromString(id);
-                            if (store.one("SELECT id FROM users WHERE id=?", user) != null)
+                            if (accounts.exists(user))
                                 SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(id, null, List.of()));
-                        } catch (RuntimeException ignored) { /* Invalid or expired token: remain unauthenticated. */ }
+                        } catch (JwtException | IllegalArgumentException ignored) { /* Invalid or expired token: remain unauthenticated. */ }
                     }
                     next.doFilter(req, res);
                 }

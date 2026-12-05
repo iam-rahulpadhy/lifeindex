@@ -1,5 +1,5 @@
 import apiClient from './apiClient'
-import type { DailyCheckIn, EveningReflectionRequest, MorningPlanRequest } from '../types'
+import type { DailyCheckIn, ConfirmReflectionRequest, EveningReflectionRequest, MorningPlanRequest } from '../types'
 
 export const checkInsApi = {
   getToday: async (): Promise<DailyCheckIn> => {
@@ -32,8 +32,13 @@ export const checkInsApi = {
     return res.data
   },
 
-  submitReflection: async (data?: EveningReflectionRequest): Promise<DailyCheckIn> => {
-    const res = await apiClient.post<DailyCheckIn>('/checkins/today/submit', data ?? null)
+  previewReflection: async (data: EveningReflectionRequest): Promise<DailyCheckIn> => {
+    const res = await apiClient.post<DailyCheckIn>('/checkins/today/preview', data)
+    return res.data
+  },
+
+  submitReflection: async (data: ConfirmReflectionRequest): Promise<DailyCheckIn> => {
+    const res = await apiClient.post<DailyCheckIn>('/checkins/today/submit', data)
     return res.data
   },
 

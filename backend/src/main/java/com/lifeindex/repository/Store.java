@@ -1,18 +1,20 @@
-package com.lifeindex;
+package com.lifeindex.repository;
+
+import com.lifeindex.exception.Api;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.Timestamp;
 import java.util.*;
 import java.util.function.Supplier;
 
-@Component
-class Store {
-    final JdbcTemplate db;
-    final ObjectMapper json;
+@Repository
+public class Store {
+    private final JdbcTemplate db;
+    private final ObjectMapper json;
     private final TransactionTemplate transactions;
 
     Store(JdbcTemplate db, ObjectMapper json, TransactionTemplate transactions) {
@@ -20,7 +22,7 @@ class Store {
         this.json = json;
         this.transactions = transactions;
     }
-    <T> T tx(Supplier<T> work) {
+    public <T> T tx(Supplier<T> work) {
         return transactions.execute(status -> work.get());
     }
     int update(String sql, Object... args) {
@@ -41,16 +43,13 @@ class Store {
         if (row == null) throw Api.missing();
         return row;
     }
-    Map<String, Object> user(UUID id) {
-        return require("SELECT * FROM users WHERE id=?", id);
+    List<Integer> integers(String sql, Object... args) {
+        return db.queryForList(sql, Integer.class, args);
     }
-    Map<String, Object> lockUser(UUID id) {
-        return require("SELECT * FROM users WHERE id=? FOR UPDATE", id);
-    }
-    String encode(Object value) {
+    public String encode(Object value) {
         try { return json.writeValueAsString(value); } catch (Exception e) { throw new IllegalStateException("Cannot encode stored data", e); }
     }
-    <T> T decode(String value, TypeReference<T> type) {
+    public <T> T decode(String value, TypeReference<T> type) {
         try { return json.readValue(value, type); } catch (Exception e) { throw new IllegalStateException("Cannot decode stored data", e); }
     }
     private String camel(String key) {

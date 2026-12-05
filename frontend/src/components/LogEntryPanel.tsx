@@ -38,7 +38,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
   )
   const [draftGoals, setDraftGoals] = useState<DailyGoalDraftItem[]>([])
   const [newGoalText, setNewGoalText] = useState('')
-  const [completedGoalIds, setCompletedGoalIds] = useState<string[]>([])
+  const [goalProgress, setGoalProgress] = useState<Record<string, number | null>>({})
   const [journalText, setJournalText] = useState('')
   const [restOrContext, setRestOrContext] = useState(false)
   const [contextNote, setContextNote] = useState('')
@@ -52,9 +52,9 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     setDraftGoals(
       activeCheckIn.goals.map((g) => ({ id: g.id, description: g.description }))
     )
-    setCompletedGoalIds(
-      activeCheckIn.goals.filter((g) => g.completed).map((g) => g.id)
-    )
+    setGoalProgress(Object.fromEntries(activeCheckIn.goals.map((g) => [g.id,
+      activeCheckIn.evaluationPreview ? activeCheckIn.evaluationPreview.goalProgress[g.id] ?? null
+        : g.progressReported ? g.progressPercent : null])))
     setJournalText(activeCheckIn.journalText || '')
     setRestOrContext(Boolean(activeCheckIn.restOrContext))
     setContextNote(activeCheckIn.contextNote || '')
@@ -81,6 +81,12 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     return Array.from(all)
   }, [checkInHistory])
 
+  const syncCheckIn = (entry: DailyCheckIn) => {
+    queryClient.setQueryData(['checkins', 'today'], entry)
+    queryClient.setQueryData<DailyCheckIn[]>(['checkins', 'history'], (old) =>
+      [entry, ...(old ?? []).filter((c) => c.id !== entry.id)])
+    invalidateCheckIns()
+  }
   const invalidateCheckIns = () => {
     queryClient.invalidateQueries({ queryKey: ['checkins'] })
   }
@@ -110,18 +116,28 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
 
   const saveEveningDraftMutation = useMutation({
     mutationFn: checkInsApi.saveEveningDraft,
-    onSuccess: () => {
-      invalidateCheckIns()
+    onSuccess: (entry) => {
+      syncCheckIn(entry)
       setNotice('Evening journal draft saved.')
       setError(null)
     },
     onError: (err) => setError(extractErr(err, 'Failed to save evening draft.')),
   })
 
+  const previewReflectionMutation = useMutation({
+    mutationFn: checkInsApi.previewReflection,
+    onSuccess: (entry) => {
+      syncCheckIn(entry)
+      setNotice(null)
+      setError(null)
+    },
+    onError: (err) => setError(extractErr(err, 'Evaluation failed. Retry your saved reflection.')),
+  })
+
   const submitReflectionMutation = useMutation({
     mutationFn: checkInsApi.submitReflection,
-    onSuccess: () => {
-      invalidateCheckIns()
+    onSuccess: (entry) => {
+      syncCheckIn(entry)
       queryClient.invalidateQueries({ queryKey: ['stock'] })
       setNotice(null)
       setError(null)
@@ -129,9 +145,10 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     onError: (err) => setError(extractErr(err, 'Evaluation failed. Retry the reflection.')),
   })
 
-  const isPending = saveDraftPlanMutation.isPending || commitPlanMutation.isPending || saveEveningDraftMutation.isPending || submitReflectionMutation.isPending
+  const isPending = saveDraftPlanMutation.isPending || commitPlanMutation.isPending || saveEveningDraftMutation.isPending || previewReflectionMutation.isPending || submitReflectionMutation.isPending
 
   const status = activeCheckIn?.status ?? 'PLAN_DRAFT'
+  const preview = activeCheckIn?.evaluationPreview
   const isLocked =
     isHistoricalReadOnly ||
     status === 'EVALUATED'
@@ -180,11 +197,9 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     return cleaned
   }
 
-  const toggleCompletedGoal = (goalId: string, checked: boolean) => {
+  const updateGoalProgress = (goalId: string, percent: number | null) => {
     setNotice(null)
-    setCompletedGoalIds((prev) =>
-      checked ? (prev.includes(goalId) ? prev : [...prev, goalId]) : prev.filter((id) => id !== goalId)
-    )
+    setGoalProgress((prev) => ({ ...prev, [goalId]: percent }))
   }
 
   const toggleTag = (tag: string) => {
@@ -224,7 +239,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
   }
 
   const buildEveningPayload = () => ({
-    completedGoalIds,
+    goalProgress: Object.fromEntries((activeCheckIn?.goals ?? []).map((g) => [g.id, goalProgress[g.id] ?? null])),
     journalText,
     restOrContext,
     contextNote,
@@ -239,10 +254,32 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
   const handleSubmitEvening = () => {
     setError(null)
     if (!journalText.trim()) {
-      setError('Write a brief evening reflection before submitting and locking today.')
+      setError('Write a brief evening reflection before evaluating.')
       return
     }
-    submitReflectionMutation.mutate(buildEveningPayload())
+    previewReflectionMutation.mutate(buildEveningPayload())
+  }
+
+  const handleConfirmEvaluation = () => {
+    setError(null)
+    if (!activeCheckIn?.id || !preview) return
+    const confirmed: Record<string, number> = {}
+    for (const g of activeCheckIn.goals) {
+      const percent = goalProgress[g.id]
+      if (percent == null || !Number.isInteger(percent) || percent < 0 || percent > 100) {
+        setError('Confirm a completion percentage from 0 to 100 for every goal.')
+        return
+      }
+      confirmed[g.id] = percent
+    }
+    submitReflectionMutation.mutate({ checkInId: activeCheckIn.id, previewRevision: preview.revision, goalProgress: confirmed })
+  }
+
+  const handleEditReflection = () => {
+    setError(null)
+    // Discard the preview; keep the original draft and any progress reported before evaluation.
+    saveEveningDraftMutation.mutate({ ...buildEveningPayload(), goalProgress: Object.fromEntries(
+      (activeCheckIn?.goals ?? []).map((g) => [g.id, g.progressReported ? g.progressPercent : null])) })
   }
 
   const panelVariants = {
@@ -440,37 +477,23 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                   )}
 
                   {/* ── STAGE 2: EVENING REFLECTION (PLAN COMMITTED) ────────── */}
-                  {status === 'PLAN_COMMITTED' && !isLocked && (
-                    <>
-                      {/* Frozen Goals Checklist */}
-                      <div className="glass-card px-4 py-3">
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <Target size={12} className="text-accent-bull" />
-                            <span className="text-xs text-text-muted uppercase tracking-wider font-mono">
-                              Committed Goals
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-mono text-text-muted">
-                            {completedGoalIds.length}/{activeCheckIn.goals.length} done
-                          </span>
+                  {status === 'PLAN_COMMITTED' && !isLocked && !preview && (
+                    <fieldset disabled={isPending} className="contents">
+                      {/* Committed goals: journal evidence is used unless the user explicitly reports progress. */}
+                      <div className="glass-card px-4 py-3 space-y-3">
+                        <div className="flex items-center gap-2 text-xs font-mono uppercase text-text-muted">
+                          <Target size={12} className="text-accent-bull" /> Committed Goals
                         </div>
-                        {activeCheckIn.goals.length === 0 ? (
-                          <p className="text-xs font-mono text-text-muted py-2">
-                            Empty plan committed for today (neutral — no artificial penalty).
-                          </p>
-                        ) : (
-                          <div className="divide-y divide-bg-border">
-                            {activeCheckIn.goals.map((goal) => (
-                              <BooleanToggle
-                                key={goal.id}
-                                id={`goal-toggle-${goal.id}`}
-                                label={goal.description}
-                                value={completedGoalIds.includes(goal.id)}
-                                onChange={(checked) => toggleCompletedGoal(goal.id, checked)}
-                              />
+                        {activeCheckIn.goals.length === 0 ? <p className="text-xs text-text-muted">No goals planned today.</p> : (
+                          <>
+                            {activeCheckIn.goals.map((g) => (
+                              <div key={g.id} className="flex items-center justify-between gap-3 text-sm">
+                                <span className="min-w-0 break-words text-text-primary">{g.description}</span>
+                                <span className="shrink-0 text-[10px] font-mono text-text-muted">{goalProgress[g.id] == null ? 'Not reported' : `${goalProgress[g.id]}% reported`}</span>
+                              </div>
                             ))}
-                          </div>
+                            <p className="text-[11px] text-text-muted leading-relaxed">{features?.aiMode === 'gemini' ? 'Describe what you achieved in the journal. AI will suggest goal completion; you can correct it before saving.' : 'You will confirm goal completion on the review screen. Offline mode does not interpret your journal.'}</p>
+                          </>
                         )}
                       </div>
 
@@ -485,6 +508,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                             setRestOrContext(v)
                           }}
                         />
+                        <p className="text-[11px] text-text-muted leading-relaxed">Context helps the evaluation account for recovery and circumstances; committed goals still count.</p>
                         {(restOrContext || contextNote.trim().length > 0) && (
                           <div>
                             <input
@@ -584,6 +608,49 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                           />
                         </div>
                       </div>
+                    </fieldset>
+                  )}
+
+                  {/* Review the persisted proposal before applying any index change. */}
+                  {status === 'PLAN_COMMITTED' && !isLocked && preview && (
+                    <>
+                      <div className="glass-card p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2 text-xs font-mono uppercase text-text-muted">
+                          <span className="flex items-center gap-2"><Sparkles size={14} /> Evaluation preview</span>
+                          <span>{preview.provider === 'synthetic' ? 'Offline' : 'Gemini'} · {preview.assessment > 0 ? '+' : ''}{preview.assessment}</span>
+                        </div>
+                        {preview.summary.map((point, i) => <p key={i} className="text-sm text-text-primary">• {point}</p>)}
+                        <p className="text-xs leading-relaxed text-text-muted">{preview.explanation}</p>
+                        <p className="text-[11px] text-text-muted font-mono">Your index has not changed yet.</p>
+                      </div>
+                      <div className="glass-card px-4 py-3 space-y-3">
+                        <div className="text-xs font-mono uppercase text-text-muted">Confirm goal progress</div>
+                        {activeCheckIn.goals.length === 0 && <p className="text-xs text-text-muted">No goals to confirm.</p>}
+                        {activeCheckIn.goals.map((g) => (
+                          <div key={g.id} className="border-b border-bg-border pb-3 last:border-0 last:pb-0 space-y-2">
+                            <label htmlFor={`goal-review-${g.id}`} className="block text-sm text-text-primary break-words">{g.description}</label>
+                            <div className="flex justify-between items-center gap-2">
+                              <span className="text-[11px] text-text-muted">{preview.goalProgress[g.id] == null ? 'Needs your input' : `${g.progressReported ? 'Reported' : 'AI suggested'}: ${preview.goalProgress[g.id]}%`}</span>
+                              <div className="flex items-center gap-1">
+                                <input id={`goal-review-${g.id}`} type="number" min={0} max={100} step={1}
+                                  placeholder="0–100" value={goalProgress[g.id] ?? ''} disabled={isPending}
+                                  onChange={(e) => updateGoalProgress(g.id, e.target.value === '' ? null : Number(e.target.value))}
+                                  className="w-24 bg-bg-base border border-bg-border rounded-lg px-2 py-2 text-sm font-mono text-text-primary" />
+                                <span className="text-xs text-text-muted">%</span>
+                              </div>
+                            </div>
+                            <div className="flex justify-between text-[11px] font-mono text-text-muted">
+                              <button type="button" disabled={isPending} onClick={() => updateGoalProgress(g.id, 0)}>Set 0%</button>
+                              <button type="button" disabled={isPending} onClick={() => updateGoalProgress(g.id, 100)}>Set 100%</button>
+                            </div>
+                          </div>
+                        ))}
+                        <p className="text-[11px] leading-relaxed text-text-muted">Check the estimates and correct any errors. Unmentioned goals are not assumed to be failures. Confirm every percentage to apply the index change.</p>
+                      </div>
+                      <div className="glass-card p-4 space-y-2">
+                        <div className="text-xs font-mono uppercase text-text-muted">Saved reflection</div>
+                        <p className="text-sm whitespace-pre-wrap break-words text-text-primary">{activeCheckIn.journalText}</p>
+                      </div>
                     </>
                   )}
 
@@ -606,7 +673,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                       <div className="glass-card p-4 space-y-2.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-mono uppercase tracking-wider text-text-muted">
-                            Goals ({activeCheckIn.goals.filter((g) => g.completed).length}/{activeCheckIn.goals.length})
+                            Goals ({activeCheckIn.goals.length})
                           </span>
                         </div>
                         {activeCheckIn.goals.length === 0 ? (
@@ -623,8 +690,8 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                                 <span className={g.completed ? 'text-text-primary' : 'text-text-muted'}>
                                   {g.description}
                                 </span>
-                                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded border border-bg-border text-text-secondary">
-                                  {g.completed ? 'Done' : 'Missed'}
+                                <span className="shrink-0 text-[10px] font-mono uppercase px-2 py-0.5 rounded border border-bg-border text-text-secondary">
+                                  {g.progressReported || status === 'EVALUATED' ? `${g.progressPercent}% done` : 'Not reported'}
                                 </span>
                               </div>
                             ))}
@@ -718,6 +785,17 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                     {commitPlanMutation.isPending ? 'Committing...' : 'Commit Plan'}
                   </button>
                 </div>
+              ) : preview ? (
+                <div className="flex gap-3">
+                  <button type="button" disabled={isPending} onClick={handleEditReflection}
+                    className="flex-1 py-3 rounded-lg border border-bg-border text-text-secondary text-sm font-semibold disabled:opacity-50">
+                    Edit Reflection
+                  </button>
+                  <button id="confirm-evaluation-btn" type="button" disabled={isPending} onClick={handleConfirmEvaluation}
+                    className="flex-1 py-3 rounded-lg bg-accent-bull text-bg-base text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                    <CheckCircle2 size={14} /> {submitReflectionMutation.isPending ? 'Saving…' : 'Confirm & Save'}
+                  </button>
+                </div>
               ) : (
                 <div className="flex gap-3">
                   <button
@@ -738,7 +816,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                     className="flex-1 py-3 rounded-lg bg-accent-bull text-bg-base text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     <Send size={14} />
-                    {submitReflectionMutation.isPending ? 'Evaluating…' : 'Evaluate & Save'}
+                    {previewReflectionMutation.isPending ? 'Evaluating…' : 'Evaluate & Review'}
                   </button>
                 </div>
               )}

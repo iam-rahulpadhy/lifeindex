@@ -1,3 +1,2 @@
-# Hide the frontend directory from GitHub's language statistics
-# This forces GitHub to display Java as the primary repository language
-frontend/** linguist-vendored
+# Normalize source text line endings.
+* text=auto

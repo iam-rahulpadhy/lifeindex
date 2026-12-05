@@ -57,32 +57,52 @@ def run():
         assert committed['status'] == 'PLAN_COMMITTED'
         request('/checkins/today/plan', 'PUT', plan, token, (409,))
         request('/checkins/' + committed['id'], token=other, expected=(404,))
-        reflection = {'completedGoalIds': [committed['goals'][0]['id']], 'journalText': 'I completed my fictional coding exercise.', 'restOrContext': False, 'contextNote': '', 'tags': 'coding'}
-        wrong = dict(reflection, completedGoalIds=['not-my-goal'])
+        goal = committed['goals'][0]['id']
+        assert not committed['goals'][0]['progressReported']
+        reflection = {'goalProgress': {goal: None}, 'journalText': 'I completed 80% of my fictional coding exercise.', 'restOrContext': False, 'contextNote': '', 'tags': 'coding'}
+        wrong = dict(reflection, goalProgress={'not-my-goal': 80})
         request('/checkins/today/evening', 'PUT', wrong, token, (400,))
         saved = request('/checkins/today/evening', 'PUT', reflection, token)
-        assert saved['goals'][0]['completed']
+        assert not saved['goals'][0]['progressReported']
+        for invalid in (-1, 101, 80.5, '80'):
+            request('/checkins/today/evening', 'PUT', dict(reflection, goalProgress={goal: invalid}), token, (400,))
+        explicit_zero = request('/checkins/today/evening', 'PUT', dict(reflection, goalProgress={goal: 0}), token)
+        assert explicit_zero['goals'][0]['progressReported'] and explicit_zero['goals'][0]['progressPercent'] == 0
+        first = request('/checkins/today/preview', 'POST', reflection, token)
+        assert first['status'] == 'PLAN_COMMITTED' and first['evaluationPreview']['goalProgress'].get(goal) is None
+        assert request('/stock/events', token=token) == []
+        assert request('/checkins/today', token=token)['evaluationPreview'] == first['evaluationPreview']
+        confirm = {'checkInId': committed['id'], 'previewRevision': first['evaluationPreview']['revision'], 'goalProgress': {goal: 80}}
+        request('/checkins/today/submit', 'POST', dict(confirm, goalProgress={goal: None}), token, (400,))
+        request('/checkins/today/submit', 'POST', dict(confirm, goalProgress={'wrong': 80}), token, (400,))
+        request('/checkins/today/evening', 'PUT', reflection, token)
+        request('/checkins/today/submit', 'POST', confirm, token, (409,))
+        second = request('/checkins/today/preview', 'POST', reflection, token)
+        confirm['previewRevision'] = second['evaluationPreview']['revision']
+        assert request('/stock/summary', token=token)['currentPrice'] == 100
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(lambda _: request('/checkins/today/submit', 'POST', reflection, token, (200, 409)), range(2)))
-        assert any(r.get('status') == 'EVALUATED' for r in results), results
-        repeated = request('/checkins/today/submit', 'POST', reflection, token)
-        assert repeated['status'] == 'EVALUATED'
+            results = list(pool.map(lambda _: request('/checkins/today/submit', 'POST', confirm, token), range(2)))
+        assert all(r['status'] == 'EVALUATED' for r in results), results
+        repeated = request('/checkins/today/submit', 'POST', confirm, token)
+        assert repeated['status'] == 'EVALUATED' and repeated.get('evaluationPreview') is None
+        assert repeated['goals'][0]['progressPercent'] == 80 and repeated['goals'][0]['progressReported']
         events = request('/stock/events', token=token)
         assert len(events) == 1 and events[0]['provider'] == 'synthetic'
-        assert events[0]['newPrice'] == 101 and events[0]['oldPrice'] == 100
-        assert request('/stock/summary', token=token)['currentPrice'] == 101
+        assert events[0]['newPrice'] == 100.6 and events[0]['oldPrice'] == 100
+        assert events[0]['scoringVersion'] == 'simple-v4'
+        assert request('/stock/summary', token=token)['currentPrice'] == 100.6
         assert len(request('/stock/chart?range=ALL', token=token)) == 1
         assert request('/stock/events', token=other) == []
         request('/checkins/today/evening', 'PUT', reflection, token, (409,))
         milestone = request('/milestones', 'POST', {'title': 'Finish demo', 'targetDate': '2030-12-31', 'isCompleted': False}, token)
         request('/milestones/' + milestone['id'], 'DELETE', token=other, expected=(404,))
         done = request('/milestones/' + milestone['id'], 'PUT', {'title': 'Finish demo', 'targetDate': '2030-12-31', 'isCompleted': True}, token)
-        assert done['isCompleted'] and request('/stock/summary', token=token)['currentPrice'] == 101
+        assert done['isCompleted'] and request('/stock/summary', token=token)['currentPrice'] == 100.6
         export = request('/users/me/export', token=token)
         assert 'passwordHash' not in export['profile'] and 'token' not in export['profile']
         assert len(export['growthEvents']) == 1 and len(export['checkins']) == 1
         request('/milestones/' + milestone['id'], 'DELETE', token=token, expected=(204,))
-        print('PASS: proxy, registration/login, locked goals, isolation, concurrent duplicate submission, scoring, chart, milestones, export.')
+        print('PASS: proxy, registration/login, locked goals, isolation, unknown progress, review, stale preview rejection, concurrent duplicate confirmation, scoring, chart, milestones, export.')
     finally:
         for key in (token, other):
             request('/users/me', 'DELETE', token=key, expected=(204,))

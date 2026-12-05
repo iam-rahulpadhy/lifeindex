@@ -112,13 +112,12 @@ export default function DashboardPage() {
       }
     }
     if (todayCheckIn.status === 'PLAN_COMMITTED') {
-      const done = todayCheckIn.goals.filter((g) => g.completed).length
       const total = todayCheckIn.goals.length
       return {
         badge: `Plan Committed · ${todayCheckIn.localDate}`,
-        buttonLabel: 'Evening Reflection',
-        hint: total > 0
-          ? `${done}/${total} goals checked · Complete your evening journal.`
+        buttonLabel: todayCheckIn.evaluationPreview ? 'Review Evaluation' : 'Evening Reflection',
+        hint: todayCheckIn.evaluationPreview ? 'Review goal estimates and confirm the index update.' : total > 0
+          ? `${total} committed goals · Complete your evening journal.`
           : 'Empty plan committed · Write your evening reflection when ready.',
       }
     }

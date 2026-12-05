@@ -31,15 +31,16 @@ export default function CheckInCard({
   const [expanded, setExpanded] = useState(false)
 
   const totalGoals = checkIn.goals.length
-  const completedGoals = checkIn.goals.filter((g) => g.completed).length
+  const averageProgress = totalGoals === 0 ? 0 : Math.round(checkIn.goals.reduce((sum, g) => sum + (g.progressPercent ?? (g.completed ? 100 : 0)), 0) / totalGoals)
   const hasEvent = Boolean(growthEvent)
+  const goalProgressLabel = totalGoals === 0 ? 'No daily goals' : checkIn.status !== 'EVALUATED' ? `${totalGoals} committed goals` : `${averageProgress}% goal progress`
   const pct = Number(growthEvent?.appliedPercent ?? 0)
   const isNeutral = Math.abs(pct) < 0.0001
   const isPositive = pct >= 0
 
   const compactSummary =
     growthEvent?.summaryPoints?.[0] ||
-    (totalGoals === 0 ? 'No goals planned' : `${completedGoals}/${totalGoals} goals completed`)
+    goalProgressLabel
 
   const statusMeta =
     checkIn.status === 'EVALUATED'
@@ -76,7 +77,7 @@ export default function CheckInCard({
             {compactSummary}
           </p>
           <p className="font-mono text-[10px] text-text-muted truncate">
-            {totalGoals === 0 ? 'No daily goals' : `${completedGoals}/${totalGoals} goals`}
+            {goalProgressLabel}
             {hasEvent ? ` · Index ${Number(growthEvent!.newPrice).toFixed(2)}` : ''}
             {checkIn.restOrContext ? ' · Rest noted' : ''}
           </p>
@@ -148,15 +149,15 @@ export default function CheckInCard({
                     </p>
                   )}
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                  <div className="grid grid-cols-2 gap-2 pt-1">
                     <div className="p-2 rounded-lg bg-bg-surface border border-bg-border/60">
                       <p className="text-[10px] font-mono text-text-muted uppercase">Progress</p>
                       <p className="text-xs font-mono font-bold text-text-primary">
                         {formatSignedPercent(growthEvent.progressComponent)}
                       </p>
                       <p className="text-[10px] font-mono text-text-muted truncate">
-                        {growthEvent.restOrContext
-                          ? 'Rest protected'
+                        {growthEvent.restOrContext && growthEvent.scoringVersion === 'simple-v1'
+                          ? 'Rest protected (v1)'
                           : growthEvent.ambiguousOrInsufficient
                           ? 'Neutral input'
                           : `Score ${growthEvent.progressAssessment != null && growthEvent.progressAssessment > 0 ? `+${growthEvent.progressAssessment}` : growthEvent.progressAssessment ?? 0}`}
@@ -173,7 +174,7 @@ export default function CheckInCard({
                       </p>
                     </div>
 
-                    <div className="p-2 rounded-lg bg-bg-surface border border-bg-border/60">
+                    <div className="col-span-2 p-2 rounded-lg bg-bg-surface border border-bg-border/60">
                       <p className="text-[10px] font-mono text-text-muted uppercase">Goals</p>
                       <p className="text-xs font-mono font-bold text-text-primary">
                         {formatSignedPercent(growthEvent.goalComponent)}
@@ -181,6 +182,8 @@ export default function CheckInCard({
                       <p className="text-[10px] font-mono text-text-muted truncate">
                         {(growthEvent.goalsTotal ?? 0) === 0
                           ? 'No goals'
+                          : ['simple-v3', 'simple-v4'].includes(growthEvent.scoringVersion)
+                          ? `${averageProgress}% average progress`
                           : `${growthEvent.goalsCompleted ?? 0}/${growthEvent.goalsTotal} done`}
                       </p>
                     </div>
