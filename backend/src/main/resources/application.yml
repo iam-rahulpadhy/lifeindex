@@ -1,101 +1,23 @@
 spring:
   application:
     name: lifeindex
-  config:
-    import:
-      - optional:file:.env[.properties]
-      - optional:file:../.env[.properties]
-
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:lifeindex_db}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:lifeindex_simple}
     username: ${DB_USER:lifeindex_user}
     password: ${DB_PASSWORD:}
-    driver-class-name: org.postgresql.Driver
-
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    show-sql: false
-    properties:
-      hibernate:
-        format_sql: false
-    open-in-view: false
-
   flyway:
     enabled: true
-    locations: classpath:db/migration
-
   servlet:
     multipart:
       max-file-size: 2MB
-      max-request-size: 2MB
-
-  mail:
-    host: ${MAIL_HOST:}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:}
-    password: ${MAIL_PASSWORD:}
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-
-  jackson:
-    default-property-inclusion: non_null
-    serialization:
-      write-dates-as-timestamps: false
-
+      max-request-size: 3MB
 server:
   port: ${SERVER_PORT:8080}
-
+  error:
+    include-message: never
 app:
-  default-timezone: ${APP_DEFAULT_TIMEZONE:UTC}
-
-  jwt:
-    secret: ${JWT_SECRET:}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
-    require-strong-secret: ${JWT_REQUIRE_STRONG_SECRET:true}
-
-  cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174}
-
-  password-reset:
-    enabled: ${PASSWORD_RESET_ENABLED:false}
-    from-email: ${MAIL_FROM:}
-    token-ttl-minutes: ${PASSWORD_RESET_TTL_MINUTES:15}
-    cooldown-seconds: ${PASSWORD_RESET_COOLDOWN_SECONDS:60}
-    max-requests-per-window: ${PASSWORD_RESET_MAX_REQUESTS:5}
-    rate-limit-window-minutes: ${PASSWORD_RESET_WINDOW_MINUTES:15}
-
-  ai:
-    mode: ${AI_ANALYSIS_MODE:synthetic}
-    prompt-version: ${AI_PROMPT_VERSION:journal-extract-v1}
-    gemini:
-      api-key: ${GEMINI_API_KEY:}
-      model: ${GEMINI_MODEL:gemini-4-hydrogen}
-      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
-      connect-timeout-ms: ${GEMINI_CONNECT_TIMEOUT_MS:5000}
-      request-timeout-ms: ${GEMINI_REQUEST_TIMEOUT_MS:15000}
-
-  evaluation:
-    worker-enabled: ${EVALUATION_WORKER_ENABLED:true}
-    poll-interval-ms: ${EVALUATION_POLL_INTERVAL_MS:3000}
-    batch-size: ${EVALUATION_BATCH_SIZE:5}
-    lease-seconds: ${EVALUATION_LEASE_SECONDS:45}
-    max-attempts: ${EVALUATION_MAX_ATTEMPTS:5}
-    base-backoff-seconds: ${EVALUATION_BASE_BACKOFF_SECONDS:5}
-    max-backoff-seconds: ${EVALUATION_MAX_BACKOFF_SECONDS:300}
-
-  milestone:
-    scheduler-enabled: ${MILESTONE_SCHEDULER_ENABLED:true}
-    poll-interval-ms: ${MILESTONE_POLL_INTERVAL_MS:60000}
-    batch-size: ${MILESTONE_BATCH_SIZE:20}
-    completed-bonus-percent: ${MILESTONE_COMPLETED_BONUS_PERCENT:2.0000}
-    missed-penalty-percent: ${MILESTONE_MISSED_PENALTY_PERCENT:-1.0000}
-
-  demo:
-    enabled: ${DEMO_ENABLED:true}
-    max-sessions-per-ip: ${DEMO_MAX_SESSIONS_PER_IP:10}
-    retention-hours: ${DEMO_RETENTION_HOURS:24}
+  jwt-secret: ${JWT_SECRET:}
+  cors: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://localhost:5174}
+  ai-mode: ${AI_ANALYSIS_MODE:synthetic}
+  gemini-key: ${GEMINI_API_KEY:}
+  gemini-model: ${GEMINI_MODEL:}

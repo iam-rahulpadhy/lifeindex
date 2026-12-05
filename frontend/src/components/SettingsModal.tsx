@@ -14,8 +14,8 @@ interface SettingsModalProps {
   onClose: () => void
 }
 
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024
-const ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const MAX_AVATAR_BYTES = 2_000_000
+const ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg']
 const COMMON_TIMEZONES = [
   'UTC',
   'America/New_York',
@@ -34,7 +34,7 @@ const COMMON_TIMEZONES = [
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, milestonePenaltyOptIn, demoAccount, updateProfile, clearAuth } = useAuthStore()
+  const { displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, updateProfile, clearAuth } = useAuthStore()
   const { data: features } = useAuthFeatures()
 
   const [editName, setEditName] = useState(displayName || '')
@@ -46,7 +46,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   )
   const [editTimezone, setEditTimezone] = useState(timezone || 'UTC')
   const [editAiOptIn, setEditAiOptIn] = useState(Boolean(aiAnalysisOptIn))
-  const [editMilestonePenaltyOptIn, setEditMilestonePenaltyOptIn] = useState(Boolean(milestonePenaltyOptIn))
   const [saving, setSaving] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false)
@@ -65,19 +64,18 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setDisciplines(customDisciplines ? customDisciplines.split(',').join('\n') : '')
       setEditTimezone(timezone || 'UTC')
       setEditAiOptIn(Boolean(aiAnalysisOptIn))
-      setEditMilestonePenaltyOptIn(Boolean(milestonePenaltyOptIn))
       setAvatarFile(null)
       setAvatarPreview(null)
       setConfirmDeleteAccount(false)
       setError(null)
     }
-  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn, milestonePenaltyOptIn])
+  }, [isOpen, displayName, bio, quotation, captureButtonName, customDisciplines, timezone, aiAnalysisOptIn])
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0]
       if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
-        setError('Avatar must be a PNG, JPEG, or WebP image.')
+        setError('Avatar must be a PNG or JPEG image.')
         return
       }
       if (file.size > MAX_AVATAR_BYTES) {
@@ -102,13 +100,12 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
       const res = await authApi.updateProfile({
         displayName: editName.trim() || undefined,
-        bio: editBio.trim() || undefined,
-        quotation: editQuotation.trim() || undefined,
+        bio: editBio.trim(),
+        quotation: editQuotation.trim(),
         captureButtonName: btnName,
         customDisciplines: formattedDisciplines,
         timezone: editTimezone.trim() || 'UTC',
         aiAnalysisOptIn: editAiOptIn,
-        milestonePenaltyOptIn: editMilestonePenaltyOptIn,
       })
 
       updateProfile({
@@ -119,7 +116,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         customDisciplines: res.customDisciplines || null,
         timezone: res.timezone || 'UTC',
         aiAnalysisOptIn: Boolean(res.aiAnalysisOptIn),
-        milestonePenaltyOptIn: Boolean(res.milestonePenaltyOptIn),
       })
 
       if (avatarFile) {
@@ -128,6 +124,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       }
 
       queryClient.invalidateQueries({ queryKey: ['checkins'] })
+      queryClient.invalidateQueries({ queryKey: ['stock'] })
       onClose()
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })
@@ -230,11 +227,12 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   Upload Picture
                   <input
                     type="file"
-                    accept="image/png, image/jpeg, image/webp"
+                    accept="image/png, image/jpeg"
                     className="hidden"
                     onChange={handleAvatarChange}
                   />
                 </label>
+                <p className="text-[10px] text-text-muted">Profile pictures are publicly visible by username. Use a non-sensitive image.</p>
               </div>
 
               <div>
@@ -360,43 +358,18 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     AI Analysis &amp; Privacy
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-bg-border text-text-muted">
-                    {demoAccount ? 'Synthetic Sandbox (Offline)' : (features?.aiProviderLabel || 'Synthetic Demo')}
+                    {features?.aiProviderLabel || 'Synthetic Demo'}
                   </span>
                 </div>
                 <p className="text-xs text-text-muted leading-relaxed">
-                  {demoAccount
-                    ? 'Synthetic sandbox sessions always run offline with deterministic evaluation and never invoke external AI providers.'
-                    : (features?.aiPrivacyNotice ||
-                        'External AI analysis transmits only bounded daily reflection data when opted in; synthetic demo mode runs offline without external API calls.')}
+                  {features?.aiPrivacyNotice || 'Synthetic mode runs offline. External AI requires consent.'}
                 </p>
-                {!demoAccount && (
                   <BooleanToggle
                     id="ai-opt-in-toggle"
                     label="Opt in to external AI journal analysis"
                     value={editAiOptIn}
                     onChange={setEditAiOptIn}
                   />
-                )}
-              </div>
-
-              <div className="border-t border-bg-border pt-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-text-secondary">
-                    Milestone Deadline Policy
-                  </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-bg-border text-text-muted">
-                    +2% / -1%
-                  </span>
-                </div>
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Milestones completed on time earn a one-time +2% adjustment after target date ends. Excused or cancelled milestones never penalize your index.
-                </p>
-                <BooleanToggle
-                  id="milestone-penalty-opt-in-toggle"
-                  label="Apply -1% adjustment if an unexcused milestone misses its deadline"
-                  value={editMilestonePenaltyOptIn}
-                  onChange={setEditMilestonePenaltyOptIn}
-                />
               </div>
 
               <div className="border-t border-bg-border pt-4 space-y-2.5">

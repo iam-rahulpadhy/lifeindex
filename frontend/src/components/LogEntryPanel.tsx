@@ -2,11 +2,11 @@ import { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   X, Plus, Calendar, FileText, Target, Tag, Lock, CheckCircle2,
-  Clock, ShieldAlert, Trash2, Save, Send, Sparkles, RefreshCw, AlertTriangle
+  ShieldAlert, Trash2, Save, Send, Sparkles
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { checkInsApi } from '../api/checkins'
-import { useCheckIns, useLedger, useTodayCheckIn, useAuthFeatures, useEvaluationJob } from '../hooks/useData'
+import { useCheckIns, useTodayCheckIn, useAuthFeatures } from '../hooks/useData'
 import type { DailyCheckIn, DailyGoalDraftItem } from '../types'
 import BooleanToggle from './BooleanToggle'
 import { useAuthStore } from '../store/authStore'
@@ -26,24 +26,16 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
 
   const { data: todayCheckIn, isLoading: todayLoading } = useTodayCheckIn()
   const { data: checkInHistory } = useCheckIns()
-  const { data: ledgerEntries } = useLedger()
   const { data: features } = useAuthFeatures()
 
-  // Active check-in being viewed/edited: resolve from live query caches so polling updates reflect immediately
+  // Resolve the active check-in from the latest query cache.
   const activeCheckIn =
     (selectedCheckIn
       ? checkInHistory?.find((c) => c.id === selectedCheckIn.id) ?? selectedCheckIn
       : todayCheckIn) ?? null
   const isHistoricalReadOnly = Boolean(
-    activeCheckIn && todayCheckIn && activeCheckIn.localDate !== todayCheckIn.localDate
+    selectedCheckIn && (!todayCheckIn || selectedCheckIn.localDate !== todayCheckIn.localDate)
   )
-  const trackedJobId =
-    isOpen && activeCheckIn?.status === 'PENDING_EVALUATION'
-      ? activeCheckIn.evaluationJob?.id
-      : null
-  const { data: polledJob } = useEvaluationJob(trackedJobId)
-  const liveJob = polledJob ?? activeCheckIn?.evaluationJob ?? null
-
   const [draftGoals, setDraftGoals] = useState<DailyGoalDraftItem[]>([])
   const [newGoalText, setNewGoalText] = useState('')
   const [completedGoalIds, setCompletedGoalIds] = useState<string[]>([])
@@ -52,7 +44,6 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
   const [contextNote, setContextNote] = useState('')
   const [tags, setTags] = useState('')
   const [newTag, setNewTag] = useState('')
-  const [confirmAbandon, setConfirmAbandon] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -70,7 +61,6 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     setTags(activeCheckIn.tags || '')
     setNewGoalText('')
     setNewTag('')
-    setConfirmAbandon(false)
     setError(null)
     setNotice(null)
   }, [isOpen, activeCheckIn])
@@ -88,11 +78,8 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     ;(checkInHistory ?? []).forEach((c) => {
       if (c.tags) c.tags.split(',').map((t) => t.trim()).filter(Boolean).forEach((t) => all.add(t))
     })
-    ;(ledgerEntries ?? []).forEach((e) => {
-      if (e.tags) e.tags.split(',').map((t) => t.trim()).filter(Boolean).forEach((t) => all.add(t))
-    })
     return Array.from(all)
-  }, [checkInHistory, ledgerEntries])
+  }, [checkInHistory])
 
   const invalidateCheckIns = () => {
     queryClient.invalidateQueries({ queryKey: ['checkins'] })
@@ -135,48 +122,19 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
     mutationFn: checkInsApi.submitReflection,
     onSuccess: () => {
       invalidateCheckIns()
+      queryClient.invalidateQueries({ queryKey: ['stock'] })
       setNotice(null)
       setError(null)
     },
-    onError: (err) => setError(extractErr(err, 'Failed to submit evening reflection.')),
+    onError: (err) => setError(extractErr(err, 'Evaluation failed. Retry the reflection.')),
   })
 
-  const abandonMutation = useMutation({
-    mutationFn: checkInsApi.abandon,
-    onSuccess: () => {
-      invalidateCheckIns()
-      setConfirmAbandon(false)
-      setNotice('Pending check-in abandoned without altering your index.')
-      setError(null)
-    },
-    onError: (err) => setError(extractErr(err, 'Failed to abandon pending check-in.')),
-  })
-
-  const retryMutation = useMutation({
-    mutationFn: checkInsApi.retryEvaluationJob,
-    onSuccess: () => {
-      invalidateCheckIns()
-      queryClient.invalidateQueries({ queryKey: ['evaluation-job'] })
-      setNotice('Evaluation re-queued. Index updates once finished.')
-      setError(null)
-    },
-    onError: (err) => setError(extractErr(err, 'Failed to retry evaluation.')),
-  })
-
-  const isPending =
-    saveDraftPlanMutation.isPending ||
-    commitPlanMutation.isPending ||
-    saveEveningDraftMutation.isPending ||
-    submitReflectionMutation.isPending ||
-    abandonMutation.isPending ||
-    retryMutation.isPending
+  const isPending = saveDraftPlanMutation.isPending || commitPlanMutation.isPending || saveEveningDraftMutation.isPending || submitReflectionMutation.isPending
 
   const status = activeCheckIn?.status ?? 'PLAN_DRAFT'
   const isLocked =
     isHistoricalReadOnly ||
-    status === 'PENDING_EVALUATION' ||
-    status === 'EVALUATED' ||
-    status === 'ABANDONED'
+    status === 'EVALUATED'
 
   const addDraftGoal = (descriptionRaw: string) => {
     const desc = descriptionRaw.trim()
@@ -370,10 +328,6 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-mono font-semibold uppercase tracking-wider bg-bg-surface border border-bg-border text-text-primary">
                       {status === 'EVALUATED' ? (
                         <><CheckCircle2 size={11} /> Evaluated</>
-                      ) : status === 'ABANDONED' ? (
-                        <>Abandoned</>
-                      ) : status === 'PENDING_EVALUATION' ? (
-                        <><Clock size={11} /> Pending Evaluation</>
                       ) : status === 'PLAN_COMMITTED' ? (
                         <><Lock size={11} /> Plan Frozen</>
                       ) : (
@@ -589,8 +543,8 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                           {features?.aiMode === 'gemini' && !aiAnalysisOptIn
                             ? 'External AI is configured on the server, but your account has not opted in (configure in Profile Settings).'
                             : features?.aiMode === 'gemini'
-                            ? 'Only bounded daily reflection data (no identity or history) is shared on evaluation.'
-                            : 'Synthetic demo mode evaluates deterministically offline without external API calls.'}
+                            ? 'Your journal and goals are sent to Google. Avoid sensitive personal information.'
+                            : 'Offline demo uses goal completion only; no AI service is called.'}
                         </p>
                       </div>
 
@@ -633,39 +587,18 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                     </>
                   )}
 
-                  {/* ── STAGE 3: LOCKED / PENDING EVALUATION SNAPSHOT ───────── */}
+                  {/* ── STAGE 3: LOCKED SNAPSHOT ───────── */}
                   {isLocked && (
                     <>
                       <div className="glass-card p-4 border border-bg-border space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs font-mono font-semibold text-text-primary">
                           <span className="flex items-center gap-2">
-                            {status === 'PENDING_EVALUATION' && liveJob?.status === 'FAILED' ? (
-                              <AlertTriangle size={14} className="text-accent-bear" />
-                            ) : status === 'PENDING_EVALUATION' && liveJob?.status === 'PROCESSING' ? (
-                              <RefreshCw size={14} className="text-accent-bull animate-spin" />
-                            ) : (
-                              <ShieldAlert size={14} className="text-accent-bull" />
-                            )}
+                            <ShieldAlert size={14} className="text-accent-bull" />
                             <span>{activeCheckIn.evaluationStateLabel}</span>
                           </span>
-                          {liveJob && (
-                            <span className="text-[10px] font-mono text-text-muted">
-                              {liveJob.status} · {liveJob.attempts}/{liveJob.maxAttempts}
-                            </span>
-                          )}
                         </div>
                         <p className="text-xs text-text-muted leading-relaxed">
-                          {status === 'PENDING_EVALUATION' && liveJob?.status === 'FAILED'
-                            ? (liveJob.errorMessage || 'Evaluation could not finish. Retry without creating duplicate events, or abandon if needed.')
-                            : status === 'PENDING_EVALUATION' && liveJob?.status === 'PROCESSING'
-                            ? 'Worker is evaluating your locked snapshot. Index changes apply atomically only after ledger commit.'
-                            : status === 'PENDING_EVALUATION'
-                            ? 'Snapshot locked and queued in PostgreSQL. Polling automatically until evaluation completes; you may also abandon without changing your index.'
-                            : status === 'EVALUATED'
-                            ? 'This check-in has been evaluated and applied to the immutable growth ledger.'
-                            : status === 'ABANDONED'
-                            ? 'This check-in was abandoned without changing the index.'
-                            : 'Past check-ins are read-only under v1 policy.'}
+                          {status === 'EVALUATED' ? 'This check-in has been evaluated and saved to your growth history.' : 'Past check-ins are read-only.'}
                         </p>
                       </div>
 
@@ -754,33 +687,6 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
             <div className="px-6 py-5 border-t border-bg-border">
               {isLocked || !activeCheckIn ? (
                 <div className="flex flex-wrap gap-3">
-                  {activeCheckIn?.id && status === 'PENDING_EVALUATION' && liveJob?.id && liveJob.status === 'FAILED' && (
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => retryMutation.mutate(liveJob.id)}
-                      className="flex-1 py-3 px-4 rounded-lg bg-accent-bull text-bg-base text-xs font-mono font-bold hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-1.5"
-                    >
-                      <RefreshCw size={13} />
-                      {retryMutation.isPending ? 'Re-queuing...' : 'Retry Evaluation'}
-                    </button>
-                  )}
-                  {activeCheckIn?.id && status === 'PENDING_EVALUATION' && (
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => {
-                        if (confirmAbandon) {
-                          abandonMutation.mutate(activeCheckIn.id!)
-                        } else {
-                          setConfirmAbandon(true)
-                        }
-                      }}
-                      className="flex-1 py-3 px-4 rounded-lg border border-accent-bear/30 text-accent-bear text-xs font-mono font-semibold hover:bg-accent-bear/10 transition-colors disabled:opacity-50"
-                    >
-                      {confirmAbandon ? 'Confirm Abandon?' : 'Abandon Pending'}
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={onClose}
@@ -832,7 +738,7 @@ export default function LogEntryPanel({ isOpen, onClose, selectedCheckIn }: LogE
                     className="flex-1 py-3 rounded-lg bg-accent-bull text-bg-base text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     <Send size={14} />
-                    {submitReflectionMutation.isPending ? 'Submitting...' : 'Submit & Lock'}
+                    {submitReflectionMutation.isPending ? 'Evaluating…' : 'Evaluate & Save'}
                   </button>
                 </div>
               )}

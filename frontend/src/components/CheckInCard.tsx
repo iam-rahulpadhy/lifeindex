@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  ChevronDown, Clock, Lock, CheckCircle2, Eye, Ban, RefreshCw,
-  AlertTriangle, TrendingUp, TrendingDown
+  ChevronDown, Lock, CheckCircle2, Eye, TrendingUp, TrendingDown
 } from 'lucide-react'
 import { format } from 'date-fns'
 import clsx from 'clsx'
@@ -12,7 +11,6 @@ interface CheckInCardProps {
   checkIn: DailyCheckIn
   onOpen: (checkIn: DailyCheckIn) => void
   growthEvent?: GrowthEvent
-  milestoneEventsOnDate?: GrowthEvent[]
 }
 
 function formatSignedPercent(val?: number | null): string {
@@ -29,19 +27,11 @@ export default function CheckInCard({
   checkIn,
   onOpen,
   growthEvent,
-  milestoneEventsOnDate = [],
 }: CheckInCardProps) {
   const [expanded, setExpanded] = useState(false)
 
   const totalGoals = checkIn.goals.length
   const completedGoals = checkIn.goals.filter((g) => g.completed).length
-  const jobStatus = checkIn.evaluationJob?.status
-
-  const milestoneDayPercent = milestoneEventsOnDate.reduce(
-    (sum, ev) => sum + Number(ev.milestoneComponent ?? ev.appliedPercent ?? 0),
-    0
-  )
-
   const hasEvent = Boolean(growthEvent)
   const pct = Number(growthEvent?.appliedPercent ?? 0)
   const isNeutral = Math.abs(pct) < 0.0001
@@ -54,14 +44,6 @@ export default function CheckInCard({
   const statusMeta =
     checkIn.status === 'EVALUATED'
       ? { label: 'Evaluated', icon: <CheckCircle2 size={11} />, cls: 'bull-bg' }
-      : checkIn.status === 'ABANDONED'
-      ? { label: 'Abandoned', icon: <Ban size={11} />, cls: 'bg-bg-surface text-text-muted border border-bg-border' }
-      : checkIn.status === 'PENDING_EVALUATION' && jobStatus === 'FAILED'
-      ? { label: 'Eval Failed', icon: <AlertTriangle size={11} />, cls: 'bear-bg' }
-      : checkIn.status === 'PENDING_EVALUATION' && jobStatus === 'PROCESSING'
-      ? { label: 'Evaluating', icon: <RefreshCw size={11} className="animate-spin" />, cls: 'bg-bg-card text-text-primary border border-bg-border' }
-      : checkIn.status === 'PENDING_EVALUATION'
-      ? { label: 'Queued', icon: <Clock size={11} />, cls: 'bg-bg-card text-text-primary border border-bg-border' }
       : checkIn.status === 'PLAN_COMMITTED'
       ? { label: 'Committed', icon: <Lock size={11} />, cls: 'bg-bg-surface text-text-secondary border border-bg-border' }
       : { label: 'Draft', icon: <CheckCircle2 size={11} />, cls: 'bg-bg-surface text-text-muted border border-bg-border' }
@@ -140,19 +122,6 @@ export default function CheckInCard({
             className="overflow-hidden"
           >
             <div className="px-4 pb-4 border-t border-bg-border pt-3 space-y-3">
-              {checkIn.status === 'PENDING_EVALUATION' && (
-                <p className={clsx(
-                  'text-[11px] font-mono',
-                  jobStatus === 'FAILED' ? 'text-accent-bear' : 'text-text-muted'
-                )}>
-                  {jobStatus === 'FAILED'
-                    ? (checkIn.evaluationJob?.errorMessage || 'Evaluation failed. Open snapshot to retry.')
-                    : jobStatus === 'PROCESSING'
-                    ? 'Evaluating reflection · Index updates only after ledger commit.'
-                    : 'Snapshot locked · Queued for evaluation (index unchanged).'}
-                </p>
-              )}
-
               {/* Explainable Index Movement Breakdown (shown only after ledger commit) */}
               {growthEvent && (
                 <div className="p-3 rounded-xl bg-bg-base/80 border border-bg-border space-y-2.5">
@@ -179,7 +148,7 @@ export default function CheckInCard({
                     </p>
                   )}
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                     <div className="p-2 rounded-lg bg-bg-surface border border-bg-border/60">
                       <p className="text-[10px] font-mono text-text-muted uppercase">Progress</p>
                       <p className="text-xs font-mono font-bold text-text-primary">
@@ -216,25 +185,10 @@ export default function CheckInCard({
                       </p>
                     </div>
 
-                    <div className="p-2 rounded-lg bg-bg-surface border border-bg-border/60">
-                      <p className="text-[10px] font-mono text-text-muted uppercase">Milestones</p>
-                      <p className="text-xs font-mono font-bold text-text-primary">
-                        {formatSignedPercent(
-                          milestoneEventsOnDate.length > 0
-                            ? milestoneDayPercent
-                            : growthEvent.milestoneComponent
-                        )}
-                      </p>
-                      <p className="text-[10px] font-mono text-text-muted truncate">
-                        {milestoneEventsOnDate.length > 0
-                          ? `${milestoneEventsOnDate.length} event${milestoneEventsOnDate.length > 1 ? 's' : ''} on date`
-                          : 'Separate events'}
-                      </p>
-                    </div>
                   </div>
 
                   <p className="text-[10px] font-mono text-text-muted">
-                    Seq #{growthEvent.sequenceNumber} · Policy {growthEvent.scoringVersion} · Effective {growthEvent.effectiveDate} · Applied {format(new Date(growthEvent.appliedAt), 'MMM dd, HH:mm')}
+                    {growthEvent.provider === 'synthetic' ? 'Offline demo' : growthEvent.provider} · #{growthEvent.sequenceNumber} · Effective {growthEvent.effectiveDate} · Applied {format(new Date(growthEvent.appliedAt), 'MMM dd, HH:mm')}
                   </p>
                 </div>
               )}
@@ -272,7 +226,7 @@ export default function CheckInCard({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-bg-border text-text-secondary text-xs font-mono hover:text-text-primary hover:bg-bg-hover transition-colors"
               >
                 <Eye size={12} />
-                {checkIn.status === 'PENDING_EVALUATION' || checkIn.status === 'EVALUATED' || checkIn.status === 'ABANDONED'
+                {checkIn.status === 'EVALUATED'
                   ? 'View Snapshot'
                   : 'Open Check-In'}
               </button>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Target, Lock, ShieldCheck, Ban } from 'lucide-react'
+import { Target } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { differenceInDays, parseISO, startOfDay } from 'date-fns'
 import { useQueryClient } from '@tanstack/react-query'
@@ -8,8 +8,6 @@ import {
   Milestone,
   createMilestone,
   updateMilestone,
-  excuseMilestone,
-  cancelMilestone,
   deleteMilestone,
 } from '../api/milestones'
 import MilestoneModal from './MilestoneModal'
@@ -84,41 +82,18 @@ export default function ActiveMilestonesCard() {
             const progressPct = totalDays > 0 ? Math.min(Math.max(daysElapsed / totalDays, 0), 1) : 1
 
             const badge = (() => {
-              if (m.status === 'COMPLETED' && m.appliedEventId) {
-                const pct = m.appliedPercent != null ? Number(m.appliedPercent).toFixed(2) : '2.00'
-                return { text: `+${pct}%`, cls: 'text-accent-bull bg-accent-bull/10', locked: true }
-              }
-              if (m.status === 'COMPLETED' || m.isCompleted) {
-                return { text: 'Done · Pending Settle', cls: 'text-accent-bull bg-accent-bull/10', locked: false }
-              }
-              if (m.status === 'MISSED') {
-                const penalized = m.appliedEventId != null && m.appliedPercent != null && Number(m.appliedPercent) < 0
-                return {
-                  text: penalized ? `${Number(m.appliedPercent).toFixed(2)}% Missed` : 'Missed (0%)',
-                  cls: penalized ? 'text-accent-bear bg-accent-bear/10' : 'text-text-muted bg-bg-hover',
-                  locked: true,
-                }
-              }
-              if (m.status === 'EXCUSED') {
-                return { text: 'Excused', cls: 'text-text-muted bg-bg-hover', locked: true }
-              }
-              if (m.status === 'CANCELLED') {
-                return { text: 'Cancelled', cls: 'text-text-muted bg-bg-hover', locked: true }
-              }
-              if (isPassed) {
-                return { text: 'Awaiting Settle', cls: 'text-text-muted bg-bg-hover', locked: false }
-              }
+              if (m.isCompleted) return { text: 'Done', cls: 'text-accent-bull bg-accent-bull/10' }
+              if (isPassed) return { text: 'Overdue', cls: 'text-accent-bear bg-accent-bear/10' }
               if (daysLeft === 0) {
-                return { text: 'Due today', cls: 'text-accent-bear bg-accent-bear/10', locked: false }
+                return { text: 'Due today', cls: 'text-accent-bear bg-accent-bear/10' }
               }
               return {
                 text: `${daysLeft}d`,
                 cls: isUrgent ? 'text-accent-bear bg-accent-bear/10' : 'text-text-secondary bg-bg-hover',
-                locked: false,
               }
             })()
 
-            const isTerminalMuted = m.status === 'EXCUSED' || m.status === 'CANCELLED' || m.status === 'COMPLETED' || m.isCompleted
+            const isTerminalMuted = m.isCompleted
 
             return (
               <div
@@ -133,9 +108,9 @@ export default function ActiveMilestonesCard() {
                   <div className="flex items-center gap-2 overflow-hidden pr-2">
                     <div
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        m.status === 'COMPLETED' || m.isCompleted
+                        m.isCompleted
                           ? 'bg-accent-bull'
-                          : m.status === 'MISSED'
+                          : isPassed
                           ? 'bg-accent-bear/70'
                           : 'bg-bg-border'
                       }`}
@@ -145,13 +120,7 @@ export default function ActiveMilestonesCard() {
                     </span>
                   </div>
                   <div className={`flex items-center gap-1.5 whitespace-nowrap text-xs font-mono font-bold px-2 py-1 rounded shrink-0 ${badge.cls}`}>
-                    {badge.locked ? (
-                      m.status === 'EXCUSED' ? <ShieldCheck size={11} /> :
-                      m.status === 'CANCELLED' ? <Ban size={11} /> :
-                      <Lock size={11} />
-                    ) : (
-                      <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse shrink-0" />
-                    )}
+                    {!m.isCompleted && <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse shrink-0" />}
                     {badge.text}
                   </div>
                 </div>
@@ -179,16 +148,6 @@ export default function ActiveMilestonesCard() {
           } else {
             await createMilestone(data)
           }
-          await syncMilestoneQueries()
-          setIsModalOpen(false)
-        }}
-        onExcuse={async (id, reason) => {
-          await excuseMilestone(id, reason)
-          await syncMilestoneQueries()
-          setIsModalOpen(false)
-        }}
-        onCancelMilestone={async (id) => {
-          await cancelMilestone(id)
           await syncMilestoneQueries()
           setIsModalOpen(false)
         }}

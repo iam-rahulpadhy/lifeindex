@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Plus, Settings, Clock, Lock, CheckCircle2 } from 'lucide-react'
+import { Plus, Settings, Lock, CheckCircle2 } from 'lucide-react'
 import apiClient from '../api/apiClient'
 import { authApi } from '../api/auth'
 import Navbar from '../components/Navbar'
@@ -9,20 +9,17 @@ import PriceHeader, { StatBadge } from '../components/PriceHeader'
 import StockChart from '../components/StockChart'
 import ActiveMilestonesCard from '../components/ActiveMilestonesCard'
 import LogEntryPanel from '../components/LogEntryPanel'
-import LedgerCard from '../components/LedgerCard'
 import CheckInCard from '../components/CheckInCard'
-import GrowthEventCard from '../components/GrowthEventCard'
 import SettingsModal from '../components/SettingsModal'
 import {
   useStockSummary,
   useChartData,
   useGrowthEvents,
-  useLedger,
   useTodayCheckIn,
   useCheckIns,
 } from '../hooks/useData'
 import { useAuthStore } from '../store/authStore'
-import type { DailyCheckIn, GrowthEvent } from '../types'
+import type { DailyCheckIn } from '../types'
 
 const pageVariants = {
   initial: { opacity: 0, y: 8 },
@@ -39,7 +36,6 @@ export default function DashboardPage() {
 
   const { data: summary, isLoading: summaryLoading } = useStockSummary()
   const { data: chartPoints, isLoading: chartLoading } = useChartData(chartRange)
-  const { data: ledgerEntries, isLoading: ledgerLoading } = useLedger()
   const { data: growthEvents } = useGrowthEvents()
   const { data: todayCheckIn, isLoading: todayLoading } = useTodayCheckIn()
   const { data: checkInHistory, isLoading: checkInsLoading } = useCheckIns()
@@ -71,8 +67,6 @@ export default function DashboardPage() {
           customDisciplines: profile.customDisciplines || null,
           timezone: profile.timezone || 'UTC',
           aiAnalysisOptIn: Boolean(profile.aiAnalysisOptIn),
-          milestonePenaltyOptIn: Boolean(profile.milestonePenaltyOptIn),
-          demoAccount: Boolean(profile.demoAccount),
         })
       })
       .catch(() => {
@@ -96,53 +90,8 @@ export default function DashboardPage() {
     setSelectedCheckIn(null)
   }
 
-  const { dailyEventByCheckInId, milestoneEventsByDate, recentFeedItems } = useMemo(() => {
-    const byCheckIn = new Map<string, GrowthEvent>()
-    const milestonesByDate = new Map<string, GrowthEvent[]>()
-    const milestoneEvents: GrowthEvent[] = []
-
-    for (const ev of growthEvents ?? []) {
-      if (ev.eventType === 'DAILY_EVALUATION') {
-        byCheckIn.set(ev.sourceId, ev)
-      } else {
-        milestoneEvents.push(ev)
-        const existing = milestonesByDate.get(ev.effectiveDate) ?? []
-        existing.push(ev)
-        milestonesByDate.set(ev.effectiveDate, existing)
-      }
-    }
-
-    type FeedItem =
-      | { kind: 'checkin'; date: string; sortSeq: number; checkIn: DailyCheckIn }
-      | { kind: 'milestone'; date: string; sortSeq: number; event: GrowthEvent }
-
-    const items: FeedItem[] = [
-      ...(checkInHistory ?? []).map((checkIn) => ({
-        kind: 'checkin' as const,
-        date: checkIn.localDate,
-        sortSeq: byCheckIn.get(checkIn.id ?? '')?.sequenceNumber ?? Number.MAX_SAFE_INTEGER,
-        checkIn,
-      })),
-      ...milestoneEvents.map((event) => ({
-        kind: 'milestone' as const,
-        date: event.effectiveDate,
-        sortSeq: event.sequenceNumber,
-        event,
-      })),
-    ]
-
-    items.sort((a, b) => {
-      const dateCmp = b.date.localeCompare(a.date)
-      return dateCmp !== 0 ? dateCmp : b.sortSeq - a.sortSeq
-    })
-
-    return {
-      dailyEventByCheckInId: byCheckIn,
-      milestoneEventsByDate: milestonesByDate,
-      recentFeedItems: items.slice(0, 6),
-    }
-  }, [checkInHistory, growthEvents])
-  const recentLedger = useMemo(() => (ledgerEntries ? [...ledgerEntries].reverse().slice(0, 3) : []), [ledgerEntries])
+  const dailyEventByCheckInId = useMemo(() => new Map((growthEvents ?? []).map(e => [e.sourceId, e])), [growthEvents])
+  const recentFeedItems = (checkInHistory ?? []).slice(0, 6)
 
   const quickActionMeta = (() => {
     if (todayLoading || !todayCheckIn) {
@@ -173,39 +122,10 @@ export default function DashboardPage() {
           : 'Empty plan committed · Write your evening reflection when ready.',
       }
     }
-    if (todayCheckIn.status === 'EVALUATED') {
-      return {
+    return {
         badge: `Evaluated · ${todayCheckIn.localDate}`,
         buttonLabel: "View Today's Snapshot",
-        hint: 'Daily evaluation applied to your authoritative growth ledger.',
-      }
-    }
-    if (todayCheckIn.status === 'ABANDONED') {
-      return {
-        badge: `Abandoned · ${todayCheckIn.localDate}`,
-        buttonLabel: "View Today's Snapshot",
-        hint: 'Abandoned without modifying the index.',
-      }
-    }
-    const jobStatus = todayCheckIn.evaluationJob?.status
-    if (jobStatus === 'FAILED') {
-      return {
-        badge: `Evaluation Failed · ${todayCheckIn.localDate}`,
-        buttonLabel: 'Review & Retry',
-        hint: todayCheckIn.evaluationJob?.errorMessage || 'Evaluation could not finish. Open to retry without losing your entry.',
-      }
-    }
-    if (jobStatus === 'PROCESSING') {
-      return {
-        badge: `Evaluating · ${todayCheckIn.localDate}`,
-        buttonLabel: 'Evaluating Reflection...',
-        hint: 'Evaluation in progress. Your index updates only after ledger commit.',
-      }
-    }
-    return {
-      badge: `Queued · ${todayCheckIn.localDate}`,
-      buttonLabel: "View Today's Snapshot",
-      hint: 'Queued for evaluation. Your index remains unchanged until ledger commit.',
+        hint: 'Daily evaluation saved to your growth history.',
     }
   })()
 
@@ -280,7 +200,6 @@ export default function DashboardPage() {
             <div className="lg:col-span-1 glass-card p-8 border border-bg-border shadow-glass flex flex-col justify-center relative">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">Quick Action</h3>
-                {todayCheckIn?.status === 'PENDING_EVALUATION' && <Clock size={13} className="text-accent-bull" />}
                 {todayCheckIn?.status === 'PLAN_COMMITTED' && <Lock size={13} className="text-accent-bull" />}
                 {todayCheckIn?.status === 'PLAN_DRAFT' && <CheckCircle2 size={13} className="text-text-muted" />}
               </div>
@@ -330,29 +249,18 @@ export default function DashboardPage() {
                 <Link to="/ledger" className="text-text-muted text-xs font-mono hover:text-text-primary transition-colors underline underline-offset-2">View all</Link>
               </div>
               <div className="flex-1 overflow-y-auto space-y-3 relative z-10 pr-2 custom-scrollbar">
-                {ledgerLoading || checkInsLoading ? (
+                {checkInsLoading ? (
                   <div className="space-y-3">
                     {[...Array(3)].map((_, i) => <div key={i} className="glass-card h-16 animate-pulse" />)}
                   </div>
-                ) : recentFeedItems.length === 0 && recentLedger.length === 0 ? (
+                ) : recentFeedItems.length === 0 ? (
                   <EmptyState onAdd={openTodayWorkflow} />
                 ) : (
                   <>
-                    {recentFeedItems.map((item) =>
-                      item.kind === 'checkin' ? (
-                        <CheckInCard
-                          key={`ci-${item.checkIn.id ?? item.checkIn.localDate}`}
-                          checkIn={item.checkIn}
-                          growthEvent={item.checkIn.id ? dailyEventByCheckInId.get(item.checkIn.id) : undefined}
-                          milestoneEventsOnDate={milestoneEventsByDate.get(item.checkIn.localDate) ?? []}
-                          onOpen={openCheckInSnapshot}
-                        />
-                      ) : (
-                        <GrowthEventCard key={`ms-${item.event.id}`} event={item.event} />
-                      )
-                    )}
-                    {recentLedger.map((entry) => (
-                      <LedgerCard key={entry.id} entry={entry} />
+                    {recentFeedItems.map(checkIn => (
+                      <CheckInCard key={checkIn.id ?? checkIn.localDate} checkIn={checkIn}
+                        growthEvent={checkIn.id ? dailyEventByCheckInId.get(checkIn.id) : undefined}
+                        onOpen={openCheckInSnapshot} />
                     ))}
                   </>
                 )}
@@ -362,7 +270,7 @@ export default function DashboardPage() {
             {/* ── ROW 3: Stats & Milestones ── */}
             <div className="lg:col-span-2 grid grid-cols-2 gap-6">
               <div className="glass-card p-6 border border-bg-border shadow-glass flex justify-center text-center">
-                <StatBadge label="7-DAY AVG" value={summary?.sevenDaySma != null ? `${summary.sevenDaySma.toFixed(2)}` : '—'} delay={0.1} />
+                <StatBadge label="LAST 7 AVG" value={summary?.sevenDaySma != null ? `${summary.sevenDaySma.toFixed(2)}` : '—'} delay={0.1} />
               </div>
               <div className="glass-card p-6 border border-bg-border shadow-glass flex justify-center text-center">
                 <StatBadge label="PEAK SCORE" value={summary?.allTimeHigh != null ? `${summary.allTimeHigh.toFixed(2)}` : '—'} valueColor="bull" delay={0.15} />

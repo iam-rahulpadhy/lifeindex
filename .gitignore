@@ -3,14 +3,14 @@ target/
 *.class
 *.jar
 *.war
-.mvn/
+
 
 # ── Node / npm ────────────────────────────────
 node_modules/
 dist/
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # ── IDEs ─────────────────────────────────────
 .idea/

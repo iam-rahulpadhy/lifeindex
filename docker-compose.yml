@@ -1,96 +1,43 @@
+name: lifeindex-simple
 services:
-  # ─── Dedicated PostgreSQL for LifeIndex ────────────────────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: lifeindex_postgres
-    restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:-lifeindex_db}
-      POSTGRES_USER: ${DB_USER:-lifeindex_user}
+      POSTGRES_DB: lifeindex_simple
+      POSTGRES_USER: lifeindex_user
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
-      - lifeindex_postgres_data:/var/lib/postgresql/data
-    ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - simple_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-lifeindex_user} -d ${DB_NAME:-lifeindex_db}"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U lifeindex_user -d lifeindex_simple"]
+      interval: 5s
       timeout: 5s
-      retries: 5
-    networks:
-      - lifeindex_network
-
-  # ─── Spring Boot Backend ───────────────────────────────────────────────────
+      retries: 10
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: lifeindex_backend
-    restart: unless-stopped
+    build: ./backend
     environment:
-      SPRING_PROFILES_ACTIVE: docker
       DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-lifeindex_db}
-      DB_USER: ${DB_USER:-lifeindex_user}
+      DB_NAME: lifeindex_simple
+      DB_USER: lifeindex_user
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
-      JWT_REQUIRE_STRONG_SECRET: ${JWT_REQUIRE_STRONG_SECRET:-true}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5174,http://localhost:5173}
-      PASSWORD_RESET_ENABLED: ${PASSWORD_RESET_ENABLED:-false}
-      MAIL_HOST: ${MAIL_HOST:-}
-      MAIL_PORT: ${MAIL_PORT:-587}
-      MAIL_USERNAME: ${MAIL_USERNAME:-}
-      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-}
       AI_ANALYSIS_MODE: ${AI_ANALYSIS_MODE:-synthetic}
-      AI_PROMPT_VERSION: ${AI_PROMPT_VERSION:-journal-extract-v1}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
-      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
-      GEMINI_CONNECT_TIMEOUT_MS: ${GEMINI_CONNECT_TIMEOUT_MS:-5000}
-      GEMINI_REQUEST_TIMEOUT_MS: ${GEMINI_REQUEST_TIMEOUT_MS:-15000}
-      EVALUATION_WORKER_ENABLED: ${EVALUATION_WORKER_ENABLED:-true}
-      EVALUATION_POLL_INTERVAL_MS: ${EVALUATION_POLL_INTERVAL_MS:-3000}
-      EVALUATION_BATCH_SIZE: ${EVALUATION_BATCH_SIZE:-5}
-      EVALUATION_LEASE_SECONDS: ${EVALUATION_LEASE_SECONDS:-45}
-      EVALUATION_MAX_ATTEMPTS: ${EVALUATION_MAX_ATTEMPTS:-5}
-      MILESTONE_SCHEDULER_ENABLED: ${MILESTONE_SCHEDULER_ENABLED:-true}
-      MILESTONE_POLL_INTERVAL_MS: ${MILESTONE_POLL_INTERVAL_MS:-60000}
-      MILESTONE_BATCH_SIZE: ${MILESTONE_BATCH_SIZE:-20}
-      MILESTONE_COMPLETED_BONUS_PERCENT: ${MILESTONE_COMPLETED_BONUS_PERCENT:-2.0000}
-      MILESTONE_MISSED_PENALTY_PERCENT: ${MILESTONE_MISSED_PENALTY_PERCENT:--1.0000}
-      DEMO_ENABLED: ${DEMO_ENABLED:-true}
-      DEMO_MAX_SESSIONS_PER_IP: ${DEMO_MAX_SESSIONS_PER_IP:-10}
-      DEMO_RETENTION_HOURS: ${DEMO_RETENTION_HOURS:-24}
-    ports:
-      - "${BACKEND_PORT:-8081}:8080"
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3001,http://localhost:5173}
     depends_on:
       postgres:
         condition: service_healthy
-    networks:
-      - lifeindex_network
-
-  # ─── React / Vite Frontend (Nginx same-origin /api proxy) ──────────────────
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8082}:8080"
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-    container_name: lifeindex_frontend
-    restart: unless-stopped
-    ports:
-      - "${FRONTEND_PORT:-5174}:80"
+        VITE_API_BASE_URL: /api
     depends_on:
       - backend
-    networks:
-      - lifeindex_network
-
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:80"
 volumes:
-  lifeindex_postgres_data:
-
-networks:
-  lifeindex_network:
-    driver: bridge
+  simple_data:
