@@ -1,11 +1,11 @@
 # LifeIndex
 
+**[Live Demo](https://lifeindex-app.vercel.app/)**
+
 **Adaptive personal growth simulator**
 
 LifeIndex turns daily goals and journal reflections into a stock-style personal growth index starting at 100. It uses Gemini to understand reported progress and a deterministic Java scoring engine to calculate explainable index movements. The index is a reflection tool, not a measure of personal worth.
 
-<!-- After deployment, add the Live Demo link here. -->
-<!-- Add a dashboard screenshot: ![LifeIndex dashboard](docs/dashboard.png) -->
 
 ## Features
 
